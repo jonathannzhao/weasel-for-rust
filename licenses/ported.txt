@@ -1,0 +1,41 @@
+移植来的代码
+============
+
+引擎移植自 librime 1.19.0（https://github.com/rime/librime ，BSD-3-Clause，全文在 librime.txt）：
+crates 里的 rime-config、rime-core、rime-dict、rime-levers、rime-capi。
+界面、算法服务、设定和安装程序移植自小狼毫 0.18.0（https://github.com/rime/weasel ，GPL-3.0）：crates 里的 weasel-*。
+
+下面三样另有出处，都是照着原来的程序用 Rust 重写的，不是原文。
+
+crates/rime-core/src/gear/octagram.rs
+  librime-octagram，修订 57d18b9，https://github.com/lotem/librime-octagram
+  BSD-3-Clause，Copyright (c) 2014, RIME Developers，条文和 librime.txt 一字不差。
+
+crates/ime-lm/src/tokenizer.rs
+  SentencePiece 0.2.1 的 unigram 分词，https://github.com/google/sentencepiece
+  Copyright 2016 Google Inc.，Apache-2.0，全文在 OpenCC-Apache-2.0.txt。
+  改动：用 Rust 重写，只留下把文字切成词块的部分。
+
+crates/rime-config/src/yaml.rs、yaml/scan.rs、emit.rs
+  yaml-cpp 0.9，https://github.com/jbeder/yaml-cpp
+  改动：用 Rust 重写，只留下 librime 用得到的部分。MIT，全文如下：
+
+    Copyright (c) 2008-2015 Jesse Beder.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+    THE SOFTWARE.

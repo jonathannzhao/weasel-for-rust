@@ -1,0 +1,9 @@
+[package]
+name = "word-choice"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+description = "Which word is meant: a language model that reads the text before the caret, and what this user has chosen before"
+
+[dependencies]
+ime-lm = { path = "../ime-lm" }

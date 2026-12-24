@@ -1,0 +1,16 @@
+[package]
+name = "rime-dict"
+version.workspace = true
+edition.workspace = true
+license = "BSD-3-Clause"
+description = "Dictionaries: spelling algebra, compiled tables, reverse lookup and the user dictionary"
+
+[dependencies]
+compact_str = "0.9"
+smallvec = { version = "1.15", features = ["union", "const_generics"] }
+fancy-regex = "0.22"
+regex-automata = "0.4"
+rayon = "1.12"
+memmap2 = "0.9"
+memchr = "2"
+rime-userdb-io = { path = "../rime-userdb-io" }

@@ -1,0 +1,180 @@
+# Schemas for examples/table_compare.rs. A line "--- # name" begins a schema.
+
+--- # t_over
+# sentences before completions, contextual suggestions, homographs, words with several codes
+schema:
+  schema_id: t_over
+  name: over
+  version: "1"
+engine:
+  processors: [ascii_composer, recognizer, key_binder, speller, punctuator, selector, navigator, express_editor]
+  segmentors: [ascii_segmentor, matcher, abc_segmentor, punct_segmentor, fallback_segmentor]
+  translators: [echo_translator, punct_translator, table_translator, history_translator]
+  filters: [uniquifier]
+menu: { page_size: 7 }
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " ;'"
+translator:
+  dictionary: cangjie5
+  enable_charset_filter: false
+  sentence_over_completion: true
+  contextual_suggestions: true
+  max_homographs: 3
+  enable_encoder: true
+  max_phrase_length: 4
+history: { input: hq, size: 3, initial_quality: 5 }
+punctuator: { import_preset: default }
+key_binder: { import_preset: default }
+recognizer: { import_preset: default }
+switches:
+  - { name: ascii_mode, reset: 0, states: [ 中文, 西文 ] }
+  - { name: simplification, states: [ 漢字, 汉字 ] }
+
+--- # t_plain
+# exact codes only, algebra, no user dictionary for some codes, excluded words
+schema:
+  schema_id: t_plain
+  name: plain
+  version: "1"
+  dependencies: [luna_pinyin]
+engine:
+  processors: [ascii_composer, recognizer, key_binder, speller, punctuator, selector, navigator, fluid_editor]
+  segmentors: [ascii_segmentor, matcher, abc_segmentor, punct_segmentor, fallback_segmentor]
+  translators: [punct_translator, table_translator, echo_translator]
+  filters: [charset_filter, simplifier@zh_simp, uniquifier]
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " ;'"
+  algebra: [ "derive/^h(.)/n$1/", "abbrev/^(..).+$/$1/", "erase/^zz.*$/" ]
+translator:
+  dictionary: stroke
+  prism: t_plain
+  enable_completion: false
+  enable_sentence: true
+  initial_quality: 2
+  max_homographs: 2
+  disable_user_dict_for_patterns: [ "^n.*$" ]
+  dictionary_exclude: [ 一, 人, 大, 不 ]
+  comment_format: [ "xform/^/=/" ]
+zh_simp: { opencc_config: t2s.json, option_name: simplification, tips: char, comment_format: [ "xform/^(.*)$/<$1>/" ] }
+punctuator: { import_preset: default }
+key_binder: { import_preset: default }
+recognizer: { import_preset: default }
+switches:
+  - { name: ascii_mode, reset: 0, states: [ 中文, 西文 ] }
+  - { name: simplification, reset: 1, states: [ 漢字, 汉字 ] }
+
+--- # t_filters
+# all filters at once, reverse lookup that completes codes
+schema:
+  schema_id: t_filters
+  name: filters
+  version: "1"
+  dependencies: [stroke, luna_pinyin]
+engine:
+  processors: [ascii_composer, recognizer, key_binder, speller, punctuator, selector, navigator, express_editor]
+  segmentors: [ascii_segmentor, matcher, abc_segmentor, punct_segmentor, fallback_segmentor]
+  translators: [punct_translator, reverse_lookup_translator, table_translator, reverse_lookup_translator@strokes]
+  filters:
+    - simplifier
+    - simplifier@tw
+    - reverse_lookup_filter@codes
+    - reverse_lookup_filter@more
+    - single_char_filter
+    - uniquifier
+    - cjk_minifier
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " ;"
+translator:
+  dictionary: cangjie5
+  comment_format: [ "xform/^~/-/" ]
+  preedit_format: [ "xlit/abcdefg/ABCDEFG/" ]
+abc_segmentor: { extra_tags: [ strokes ] }
+reverse_lookup:
+  dictionary: luna_pinyin
+  prefix: "`"
+  suffix: "'"
+  tips: "[py]"
+  target: strokes
+  preedit_format: [ "xform/([nl])v/$1ü/" ]
+strokes:
+  tag: strokes
+  dictionary: stroke
+  target: translator
+  enable_completion: true
+  comment_format: [ "xlit/abc/xyz/" ]
+codes: { dictionary: stroke, append_comment: true, comment_format: [ "xform/^/(/", "xform/$/)/" ] }
+more: { dictionary: luna_pinyin, overwrite_comment: false, tags: [ reverse_lookup ] }
+simplifier: { opencc_config: t2s.json, tips: all, excluded_types: [ reverse_lookup ] }
+tw: { opencc_config: s2twp.json, option_name: extended_charset, show_in_comment: true, tips: all, inherit_comment: false }
+punctuator: { import_preset: symbols }
+key_binder: { import_preset: default }
+recognizer:
+  import_preset: default
+  patterns:
+    punct: "^/([0-9]0?|[A-Za-z]+)$"
+    reverse_lookup: "`[a-z]*'?$"
+switches:
+  - { name: ascii_mode, reset: 0, states: [ 中文, 西文 ] }
+  - { options: [ zh_a, zh_b, zh_c ], states: [ 甲, 乙, 丙 ] }
+  - { name: simplification, states: [ 漢字, 汉字 ] }
+
+--- # t_phrase
+# phrases of the user from a text file beside a table without a user dictionary
+schema:
+  schema_id: t_phrase
+  name: phrase
+  version: "1"
+engine:
+  processors: [ascii_composer, recognizer, key_binder, speller, punctuator, selector, navigator, express_editor]
+  segmentors: [ascii_segmentor, matcher, abc_segmentor, punct_segmentor, fallback_segmentor]
+  translators: [punct_translator, "table_translator@custom_phrase", table_translator]
+  filters: [uniquifier]
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " ;"
+translator:
+  dictionary: cangjie5_char
+  enable_user_dict: false
+  enable_sentence: true
+custom_phrase:
+  dictionary: ""
+  user_dict: custom_phrase
+  db_class: stabledb
+  enable_completion: true
+  enable_sentence: false
+  initial_quality: 1
+punctuator: { import_preset: default }
+key_binder: { import_preset: default }
+recognizer: { import_preset: default }
+switches:
+  - { name: ascii_mode, reset: 0, states: [ 中文, 西文 ] }
+
+--- # t_weight
+# shows the weight of every word, all 64 bits of it, instead of a comment: the official engine
+# does it with a Lua script, `table_compare` does it for this crate
+schema:
+  schema_id: t_weight
+  name: weight
+  version: "1"
+engine:
+  processors: [ascii_composer, recognizer, key_binder, speller, punctuator, selector, navigator, express_editor]
+  segmentors: [ascii_segmentor, matcher, abc_segmentor, punct_segmentor, fallback_segmentor]
+  translators: [punct_translator, table_translator]
+  filters: ["lua_filter@*weight"]
+menu: { page_size: 9 }
+speller:
+  alphabet: hspnz
+  delimiter: " '"
+translator:
+  dictionary: stroke
+  enable_sentence: true
+  enable_encoder: true
+  encode_commit_history: true
+punctuator: { import_preset: default }
+key_binder: { import_preset: default }
+recognizer: { import_preset: default }
+switches:
+  - { name: ascii_mode, reset: 0, states: [ 中文, 西文 ] }

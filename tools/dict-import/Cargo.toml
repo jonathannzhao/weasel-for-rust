@@ -1,0 +1,8 @@
+[package]
+name = "dict-import"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+description = "Makes the dictionary of the schema smart_pinyin out of the Wanxiang tables"
+
+[dependencies]

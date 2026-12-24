@@ -1,0 +1,26 @@
+[package]
+name = "rime-capi"
+version.workspace = true
+edition.workspace = true
+license = "BSD-3-Clause"
+description = "The engine behind the C interface of librime, for side by side comparison"
+
+[lib]
+name = "rime_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+fast-alloc = { path = "../fast-alloc" }
+rime-config = { path = "../rime-config" }
+rime-core = { path = "../rime-core" }
+rime-levers = { path = "../rime-levers" }
+smallvec = { version = "1.15", features = ["union", "const_generics"] }
+
+[dev-dependencies]
+rime-dict = { path = "../rime-dict" }
+rime-opencc = { path = "../rime-opencc" }
+rime-userdb-io = { path = "../rime-userdb-io" }
+
+[target.'cfg(unix)'.dev-dependencies]
+# for the sampling profile of examples/keybench.rs
+pprof = "0.15"

@@ -1,0 +1,28 @@
+# Who takes the exam. Paths are relative to the project folder.
+#   user      settings (*.yaml, custom_phrase.txt) and the user dictionary are copied from here, nothing is written there
+#   words     the user dictionary: "kept" as it is in `user`, "none", or a *.userdb.txt to start from
+#   shared    the files that come with the program
+#   patch     what goes into <name>.custom.yaml, for any configuration file, on top of what is there
+#   options   switches to set at the start of a session, on top of what the schema says
+#   files     files that have to be in the user's folder as well, like a schema or a language model; a folder stands
+#             for all files in it
+contestants:
+  luna:
+    title: 朙月拼音简化字
+    user: testdata/user19
+    words: none
+    shared: testdata/shared19
+    schema: luna_pinyin_simp
+  smart:
+    title: 神经拼音
+    user: testdata/user19
+    words: none
+    shared: testdata/shared19
+    schema: smart_pinyin
+    files:
+      - schemas/smart_pinyin/smart_pinyin.schema.yaml
+      - models/dicts/smart_pinyin
+      - models/vimeml-int8-2.ime
+    patch:
+      default: {schema_list: [{schema: smart_pinyin}]}
+      smart_pinyin: {translator/choice/model: vimeml-int8-2.ime}

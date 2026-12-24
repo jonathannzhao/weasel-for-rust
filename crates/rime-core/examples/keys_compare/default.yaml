@@ -1,0 +1,11 @@
+config_version: '1'
+schema_list: []
+menu: {page_size: 5}
+switcher:
+  caption: menu
+  hotkeys: [Control+grave, F4]
+  save_options: [ascii_punct, two]
+  fix_schema_list_order: true
+ascii_composer:
+  good_old_caps_lock: true
+  switch_key: {Caps_Lock: clear, Shift_L: inline_ascii, Shift_R: commit_text, Control_L: commit_code, Control_R: noop}

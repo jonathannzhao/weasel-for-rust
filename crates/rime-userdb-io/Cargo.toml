@@ -1,0 +1,8 @@
+[package]
+name = "rime-userdb-io"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+rayon = "1.12"

@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rust 小狼毫（Weasel for Rust）</title>
+  <meta name="description" content="承袭 Rime 架构与全部输入方案，内核提速 69 倍，并内置纯本地上下文神经选词。" />
+  <style>
+    body {
+      background-color: var(--background, #f8fafc);
+      color: var(--foreground, #0f172a);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      line-height: 1.65;
+      margin: 0;
+      padding: 0;
+    }
+    .card {
+      background-color: var(--card, #ffffff);
+      border: 1px solid var(--card-border, var(--border, #e2e8f0));
+    }
+    .subtle {
+      background-color: var(--secondary, #f1f5f9);
+      border: 1px solid var(--border, #e2e8f0);
+    }
+    .text-main { color: var(--foreground, #0f172a); }
+    .text-muted { color: var(--muted-foreground, #475569); }
+    .border-line { border-color: var(--border, #e2e8f0); }
+    .brand-grad {
+      background: linear-gradient(135deg, #f97316 0%, #ea580c 55%, #dc2626 100%);
+    }
+    .brand-text {
+      background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .bar-hero {
+      background: linear-gradient(180deg, #fb923c 0%, #f97316 45%, #ea580c 100%);
+      box-shadow: 0 6px 18px rgba(249, 115, 22, 0.28);
+    }
+    .bar-base {
+      background: linear-gradient(180deg, #94a3b8 0%, #64748b 100%);
+      opacity: 0.52;
+    }
+    .pill-tab {
+      border: 1px solid var(--border, #cbd5e1);
+      color: var(--muted-foreground, #475569);
+      background-color: transparent;
+      transition: all 0.16s ease;
+      cursor: pointer;
+    }
+    .pill-tab:hover {
+      border-color: #f97316;
+      color: var(--foreground, #0f172a);
+    }
+    .pill-tab.active {
+      background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+      border-color: #ea580c;
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(234, 88, 12, 0.28);
+    }
+    .mini-tab {
+      white-space: nowrap;
+      border: 1px solid var(--border, #cbd5e1);
+      color: var(--muted-foreground, #64748b);
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mini-tab.active {
+      background-color: #f97316;
+      border-color: #f97316;
+      color: #ffffff;
+    }
+    .ime-box {
+      background-color: var(--card, #ffffff);
+      border: 1px solid var(--border, #cbd5e1);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    .ime-box-new {
+      background-color: var(--card, #ffffff);
+      border: 2px solid #f97316;
+      box-shadow: 0 10px 28px rgba(249, 115, 22, 0.16);
+    }
+    .ime-hl-new {
+      background: linear-gradient(90deg, #2563eb 0%, #1d4ed8 100%);
+      color: #ffffff;
+    }
+    .ime-hl-old {
+      background-color: var(--secondary, #e2e8f0);
+      color: var(--foreground, #0f172a);
+    }
+    .keycap {
+      background-color: var(--card, #ffffff);
+      border: 1px solid var(--border, #cbd5e1);
+      border-bottom-width: 2px;
+      color: var(--foreground, #0f172a);
+    }
+    .keycap-active {
+      background-color: #f97316;
+      border-color: #ea580c;
+      color: #ffffff;
+    }
+    .caret {
+      display: inline-block;
+      width: 2px;
+      height: 1.1em;
+      background-color: #f97316;
+      vertical-align: -0.15em;
+      animation: blink 1s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+    .num { font-variant-numeric: tabular-nums; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      padding: 0.1em 0.35em;
+      border-radius: 4px;
+      background-color: var(--secondary, #f1f5f9);
+      color: var(--code-foreground, var(--foreground, #0f172a));
+    }
+    a.link {
+      color: var(--link, #2563eb);
+      text-decoration: none;
+    }
+    a.link:hover { text-decoration: underline; }
+    details > summary { list-style: none; cursor: pointer; }
+    details > summary::-webkit-details-marker { display: none; }
+  </style>
+  <style>/*! tailwindcss v3 | MIT License | https://tailwindcss.com */
+*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.m-0{margin:0px}.mx-auto{margin-left:auto;margin-right:auto}.mt-0\.5{margin-top:0.125rem}.mb-1\.5{margin-bottom:0.375rem}.inline-block{display:inline-block}.flex{display:flex}.grid{display:grid}.h-1\.5{height:0.375rem}.h-\[152px\]{height:152px}.w-36{width:9rem}.w-52{width:13rem}.w-full{width:100%}.w-20{width:5rem}.min-w-0{min-width:0px}.min-w-\[540px\]{min-width:540px}.min-w-\[600px\]{min-width:600px}.max-w-5xl{max-width:64rem}.border-collapse{border-collapse:collapse}.list-disc{list-style-type:disc}.grid-cols-1{grid-template-columns:repeat(1, minmax(0, 1fr))}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-end{align-items:flex-end}.items-center{align-items:center}.items-baseline{align-items:baseline}.items-stretch{align-items:stretch}.justify-end{justify-content:flex-end}.justify-between{justify-content:space-between}.gap-1{gap:0.25rem}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.gap-3{gap:0.75rem}.gap-4{gap:1rem}.gap-6{gap:1.5rem}.space-y-1 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.25rem * var(--tw-space-y-reverse))}.space-y-1\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.375rem * var(--tw-space-y-reverse))}.space-y-2 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.5rem * var(--tw-space-y-reverse))}.space-y-4 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.space-y-5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.25rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.25rem * var(--tw-space-y-reverse))}.space-y-6 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.5rem * var(--tw-space-y-reverse))}.space-y-7 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1.75rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1.75rem * var(--tw-space-y-reverse))}.divide-y > :not([hidden]) ~ :not([hidden]){--tw-divide-y-reverse:0;border-top-width:calc(1px * calc(1 - var(--tw-divide-y-reverse)));border-bottom-width:calc(1px * var(--tw-divide-y-reverse))}.overflow-hidden{overflow:hidden}.overflow-x-auto{overflow-x:auto}.rounded{border-radius:0.25rem}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-md{border-radius:0.375rem}.rounded-xl{border-radius:0.75rem}.rounded-t-xl{border-top-left-radius:0.75rem;border-top-right-radius:0.75rem}.border-b{border-bottom-width:1px}.border-t{border-top-width:1px}.border-t-4{border-top-width:4px}.border-b-2{border-bottom-width:2px}.p-4{padding:1rem}.p-5{padding:1.25rem}.px-1{padding-left:0.25rem;padding-right:0.25rem}.px-2{padding-left:0.5rem;padding-right:0.5rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.py-6{padding-top:1.5rem;padding-bottom:1.5rem}.px-1\.5{padding-left:0.375rem;padding-right:0.375rem}.pb-3\.5{padding-bottom:0.875rem}.pl-5{padding-left:1.25rem}.pr-3{padding-right:0.75rem}.pr-4{padding-right:1rem}.pt-0\.5{padding-top:0.125rem}.pt-2{padding-top:0.5rem}.pt-4{padding-top:1rem}.pt-5{padding-top:1.25rem}.pb-0{padding-bottom:0px}.pt-1{padding-top:0.25rem}.text-left{text-align:left}.text-center{text-align:center}.text-right{text-align:right}.font-mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.font-medium{font-weight:500}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-tight{line-height:1.25}.tracking-tight{letter-spacing:-0.025em}.tracking-wider{letter-spacing:0.05em}.text-\[\#10b981\]{--tw-text-opacity:1;color:rgb(16 185 129 / var(--tw-text-opacity, 1))}.text-\[\#ea580c\]{--tw-text-opacity:1;color:rgb(234 88 12 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.underline{-webkit-text-decoration-line:underline;text-decoration-line:underline}.decoration-\[\#f97316\]{-webkit-text-decoration-color:#f97316;text-decoration-color:#f97316}.decoration-2{text-decoration-thickness:2px}.underline-offset-4{text-underline-offset:4px}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.opacity-80{opacity:0.8}.opacity-85{opacity:0.85}.shadow-sm{--tw-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-300{transition-duration:300ms}@media (min-width: 640px){.sm\:w-24{width:6rem}.sm\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.sm\:p-5{padding:1.25rem}.sm\:p-6{padding:1.5rem}.sm\:p-7{padding:1.75rem}.sm\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\:py-8{padding-top:2rem;padding-bottom:2rem}.sm\:text-2xl{font-size:1.5rem;line-height:2rem}.sm\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\:text-lg{font-size:1.125rem;line-height:1.75rem}.sm\:text-sm{font-size:0.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}}@media (min-width: 768px){.md\:grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}}@media (min-width: 1024px){.lg\:grid-cols-4{grid-template-columns:repeat(4, minmax(0, 1fr))}}</style>
+</head>
+<body class="antialiased">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-7 min-w-0">
+
+    <!-- 1. HERO + PRODUCT FIRST LOOK -->
+    <section class="card rounded-2xl overflow-hidden shadow-sm">
+      <div class="h-1.5 w-full brand-grad"></div>
+
+      <div class="p-5 sm:p-7 space-y-6">
+        <div class="space-y-2 min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold text-white brand-grad">v0.1.0 · GPL-3.0</span>
+            <span class="subtle px-2.5 py-0.5 rounded-full text-xs font-medium text-muted">Windows 10 / 11 (x64)</span>
+            <span class="subtle px-2.5 py-0.5 rounded-full text-xs font-medium text-muted">纯本地运算 · 零遥测 · 基于 Rime 小狼毫</span>
+            <a class="link text-sm font-bold" style="margin-left: auto" href="https://github.com/jonathannzhao/weasel-for-rust/releases/latest">下载</a>
+            <a class="link text-sm font-bold" href="https://github.com/jonathannzhao/weasel-for-rust">GitHub 仓库</a>
+          </div>
+          <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-main m-0">
+            Rust 小狼毫 <span class="text-xl sm:text-2xl font-semibold text-muted">Weasel for Rust</span>
+          </h1>
+          <p class="text-base sm:text-lg font-medium text-main m-0">
+            承袭 Rime 架构与全部输入方案，内核提速 <span class="brand-text font-black num">69 倍</span>，并内置纯本地上下文神经选词。
+          </p>
+        </div>
+
+        <!-- LIVE PRODUCT VISUAL DEMO -->
+        <div class="subtle rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="text-xs font-bold uppercase tracking-wider text-muted">真机候选窗对比 · 点击切换 4 种常见场景</div>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              <button id="demo-tab-0" class="pill-tab active px-3 py-1.5 rounded-full font-semibold" onclick="selectDemo(0)">① 上下文选词</button>
+              <button id="demo-tab-1" class="pill-tab px-3 py-1.5 rounded-full font-semibold" onclick="selectDemo(1)">② 拼写纠错</button>
+              <button id="demo-tab-2" class="pill-tab px-3 py-1.5 rounded-full font-semibold" onclick="selectDemo(2)">③ 中英混输</button>
+              <button id="demo-tab-3" class="pill-tab px-3 py-1.5 rounded-full font-semibold" onclick="selectDemo(3)">④ 文本学习</button>
+            </div>
+          </div>
+
+          <!-- Simulated Editor Bar + Keycaps -->
+          <div class="card rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="text-base sm:text-lg font-medium text-main min-w-0">
+              <span id="demo-context" class="text-main"></span><span id="demo-typing" class="underline decoration-2 decoration-[#f97316] underline-offset-4 font-mono font-bold text-[#ea580c]"></span><span class="caret"></span>
+            </div>
+            <div id="demo-keys" class="flex flex-wrap items-center gap-1 text-xs font-mono"></div>
+          </div>
+
+          <!-- Side-by-side Candidate Popups -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+            <div class="ime-box rounded-xl p-4 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-muted">原版小狼毫 0.18.0（朙月拼音）</span>
+                <span id="demo-old-badge" class="px-2 py-0.5 rounded-full font-semibold" style="background: rgba(100,116,139,0.14); color: var(--muted-foreground, #475569);"></span>
+              </div>
+              <div class="space-y-1.5 text-sm">
+                <div id="demo-old-pre" class="inline-block px-2 py-0.5 rounded font-mono text-xs subtle text-main"></div>
+                <div id="demo-old-list" class="space-y-1 pt-0.5"></div>
+              </div>
+              <div id="demo-old-note" class="text-xs text-muted border-t border-line pt-2"></div>
+            </div>
+
+            <div class="ime-box-new rounded-xl p-4 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold brand-text text-sm">Rust 小狼毫（神经拼音方案）</span>
+                <span id="demo-new-badge" class="px-2 py-0.5 rounded-full font-bold text-white" style="background: #10b981;"></span>
+              </div>
+              <div class="space-y-1.5 text-sm">
+                <div id="demo-new-pre" class="inline-block px-2 py-0.5 rounded font-mono text-xs subtle text-main"></div>
+                <div id="demo-new-list" class="space-y-1 pt-0.5"></div>
+              </div>
+              <div id="demo-new-note" class="text-xs font-medium text-main border-t border-line pt-2"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. KEYNOTE HEAD-TO-HEAD 2-BAR COMPARISONS -->
+    <section class="space-y-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 px-1">
+        <h2 class="text-xl sm:text-2xl font-black tracking-tight text-main m-0">四项核心提升，一目了然</h2>
+        <span class="text-xs text-muted">Windows 11（i7-12700H）真机实测 · 公开语料评测</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+        <!-- CARD 1: SPEED -->
+        <div class="card rounded-2xl p-5 flex flex-col justify-between gap-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-muted">01 · 原生引擎速度</div>
+              <div id="k1-headline" class="flex flex-wrap items-baseline gap-2 mt-0.5"></div>
+            </div>
+            <div class="flex gap-1 text-xs">
+              <button id="k1-btn-a" class="mini-tab active px-2.5 py-1 rounded-md font-semibold" onclick="setK1('empty')">空词库</button>
+              <button id="k1-btn-b" class="mini-tab px-2.5 py-1 rounded-md font-semibold" onclick="setK1('big')">125万词库</button>
+            </div>
+          </div>
+
+          <div id="k1-bars" class="subtle rounded-xl px-5 pt-5 pb-3.5"></div>
+
+          <p class="text-sm text-muted m-0">
+            同样使用朙月拼音，156 万次随机按键与原版结果完全一致；在 125 万条个人词库下，单键耗时仍稳定在 <strong class="text-main">6 微秒</strong>。
+          </p>
+        </div>
+
+        <!-- CARD 2: CONTEXT ACCURACY -->
+        <div class="card rounded-2xl p-5 flex flex-col justify-between gap-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-muted">02 · 上下文选词准度</div>
+              <div id="k2-headline" class="flex flex-wrap items-baseline gap-2 mt-0.5"></div>
+            </div>
+            <div class="flex gap-1 text-xs">
+              <button id="k2-btn-a" class="mini-tab active px-2.5 py-1 rounded-md font-semibold" onclick="setK2('phrase')">短语整句</button>
+              <button id="k2-btn-b" class="mini-tab px-2.5 py-1 rounded-md font-semibold" onclick="setK2('char')">单字翻页</button>
+            </div>
+          </div>
+
+          <div id="k2-bars" class="subtle rounded-xl px-5 pt-5 pb-3.5"></div>
+
+          <p class="text-sm text-muted m-0">
+            本地 2000 万参数语言模型结合光标前文预测候选，单字翻页率降低 <strong class="text-main">75%</strong>；纯 CPU 运算，半数按键耗时不到 <strong class="text-main">0.4 毫秒</strong>。
+          </p>
+        </div>
+
+        <!-- CARD 3: TYPO & MIXED EN-ZH -->
+        <div class="card rounded-2xl p-5 flex flex-col justify-between gap-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-muted">03 · 实时纠错与中英混输</div>
+              <div id="k3-headline" class="flex flex-wrap items-baseline gap-2 mt-0.5"></div>
+            </div>
+            <div class="flex gap-1 text-xs">
+              <button id="k3-btn-a" class="mini-tab active px-2.5 py-1 rounded-md font-semibold" onclick="setK3('typo')">单字母误击</button>
+              <button id="k3-btn-b" class="mini-tab px-2.5 py-1 rounded-md font-semibold" onclick="setK3('mixed')">中英混输</button>
+            </div>
+          </div>
+
+          <div id="k3-bars" class="subtle rounded-xl px-5 pt-5 pb-3.5"></div>
+
+          <p class="text-sm text-muted m-0">
+            结合键位邻近度、击键节奏与个人历史误击进行实时纠错，同时支持中英文免切换混输，减少反复退格与模式切换。
+          </p>
+        </div>
+
+        <!-- CARD 4: OFFLINE DOCUMENT LEARNING -->
+        <div class="card rounded-2xl p-5 flex flex-col justify-between gap-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-muted">04 · 现有文本快速学习</div>
+              <div id="k4-headline" class="flex flex-wrap items-baseline gap-2 mt-0.5"></div>
+            </div>
+            <div class="flex gap-1 text-xs">
+              <button id="k4-btn-a" class="mini-tab active px-2.5 py-1 rounded-md font-semibold" onclick="setK4('prefix')">前两字出词</button>
+              <button id="k4-btn-b" class="mini-tab px-2.5 py-1 rounded-md font-semibold" onclick="setK4('init')">术语简拼</button>
+            </div>
+          </div>
+
+          <div id="k4-bars" class="subtle rounded-xl px-5 pt-5 pb-3.5"></div>
+
+          <p class="text-sm text-muted m-0">
+            将手边的现有文本交给程序，程序无需重新训练模型，通过上下文词频统计即可快速学习你的表述与专业术语。
+          </p>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 3. FOUR CONCISE HIGHLIGHTS -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="card rounded-xl p-4 space-y-1.5 border-t-4" style="border-top-color: #f97316;">
+        <div class="text-sm font-bold text-main">全键 10 ms 以内</div>
+        <p class="text-xs text-muted m-0">神经选词方案中位延迟 0.4 ms、P99 仅 3.5 ms、最慢 8.8 ms，输入响应流畅无滞后。</p>
+      </div>
+      <div class="card rounded-xl p-4 space-y-1.5 border-t-4" style="border-top-color: #2563eb;">
+        <div class="text-sm font-bold text-main">纯本地零上传</div>
+        <p class="text-xs text-muted m-0">模型推理与词频学习全部在本地 CPU 完成，零遥测，密码框与无痕窗口自动暂停学习。</p>
+      </div>
+      <div class="card rounded-xl p-4 space-y-1.5 border-t-4" style="border-top-color: #10b981;">
+        <div class="text-sm font-bold text-main">无缝兼容迁移</div>
+        <p class="text-xs text-muted m-0">首次安装自动迁入原版小狼毫的配置、皮肤与词典，原文件保持只读，可与原版共存。</p>
+      </div>
+      <div class="card rounded-xl p-4 space-y-1.5 border-t-4" style="border-top-color: #8b5cf6;">
+        <div class="text-sm font-bold text-main">算法驱动提效</div>
+        <p class="text-xs text-muted m-0">消融评测表明，仅替换词库几乎不提分，准确率跃升来自上下文神经解码与纠错算法。</p>
+      </div>
+    </section>
+
+    <!-- 4. FEATURE & ALGORITHM SUMMARY TABLE + FULL BENCHMARKS -->
+    <section class="card rounded-2xl p-5 sm:p-6 space-y-5">
+      <h2 class="text-lg font-bold text-main m-0">特性与算法改进一览</h2>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs sm:text-sm border-collapse min-w-[600px]">
+          <thead>
+            <tr class="border-b border-line text-left text-muted">
+              <th class="py-2 pr-4 font-semibold w-36">特性</th>
+              <th class="py-2 pr-4 font-semibold">核心算法与实现改进</th>
+              <th class="py-2 font-semibold w-52">实测效果</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y border-line text-main">
+            <tr>
+              <td class="py-2.5 pr-4 font-semibold">原生引擎提速</td>
+              <td class="py-2.5 pr-4 text-muted">以增量音节图与前缀自动机缓存取代逐键全串重算；用户词库改用内存映射快照加追加日志；自研线程本地小对象内存池（40 ns → 2 ns）。</td>
+              <td class="py-2.5 text-muted num">空词库 <strong class="text-main">69×</strong>、125万词库 <strong class="text-main">131×</strong>；156 万键 0 差异</td>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-semibold">上下文神经选词</td>
+              <td class="py-2.5 pr-4 text-muted">2000 万参数模型经 GPTQ INT8 量化至 30.4 MB（FP32 首选一致 99.29%），配手写 AVX2/VNNI 核、前缀树 KV 缓存与 5 ms 熔断束搜索。</td>
+              <td class="py-2.5 text-muted num">短语首选 <strong class="text-main">53.4% → 78.3%</strong>，单字翻页降 <strong class="text-main">75%</strong></td>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-semibold">自适应拼写纠错</td>
+              <td class="py-2.5 pr-4 text-muted">将漏击、多击、错键、颠倒编辑图与语言模型联合打分，融合键位距离、按键间隔时序及分层贝叶斯个人误击自适应。</td>
+              <td class="py-2.5 text-muted num">单字母误击 <strong class="text-main">12.9% → 71.6%</strong>；洁净误触发仅 0.09%</td>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-semibold">中英免切换混输</td>
+              <td class="py-2.5 pr-4 text-muted">4.9 万英文词表与个人英文词直接参与同一束搜索竞争，未登录英文词由字符三元模型平滑打分。</td>
+              <td class="py-2.5 text-muted num">混输短语 <strong class="text-main">17.5% → 50.4%</strong>，纯中文无回退</td>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-semibold">现有文本快速学习</td>
+              <td class="py-2.5 pr-4 text-muted">读取手边纯文本（<code>.txt</code> / <code>.md</code> / <code>.tex</code>），通过 6 字 Witten-Bell 回退统计与主题门控动态插值，无需重训模型即可学习个人表述与术语。</td>
+              <td class="py-2.5 text-muted num">前两字出术语 <strong class="text-main">0% → 77.6%</strong>；术语简拼 <strong class="text-main">95.5%</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Expandable Full Benchmark Tables -->
+      <details class="subtle rounded-xl p-4">
+        <summary class="flex items-center justify-between text-sm font-bold text-main">
+          <span>完整评测数据（7 场景速度明细 / 词库与算法消融 / 128 篇长文评测）</span>
+          <span class="text-xs font-semibold brand-text">点击展开 ▾</span>
+        </summary>
+        <div class="pt-4 space-y-4 overflow-x-auto">
+          <table class="w-full text-xs border-collapse min-w-[540px] num">
+            <thead>
+              <tr class="border-b border-line text-left text-muted">
+                <th class="py-1.5 pr-3">引擎单键耗时（朙月拼音·空词库，µs）</th>
+                <th class="py-1.5 pr-3 text-right">小狼毫 0.17.4</th>
+                <th class="py-1.5 pr-3 text-right">小狼毫 0.18.0</th>
+                <th class="py-1.5 pr-3 text-right">Rust 小狼毫</th>
+                <th class="py-1.5 text-right">较 0.18.0 提速</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y border-line text-main">
+              <tr><td class="py-1.5 pr-3">单字 / 短词</td><td class="py-1.5 pr-3 text-right text-muted">80 / 94</td><td class="py-1.5 pr-3 text-right text-muted">62 / 93</td><td class="py-1.5 pr-3 text-right font-bold">2.3 / 2.8</td><td class="py-1.5 text-right font-bold text-[#10b981]">26× / 33×</td></tr>
+              <tr><td class="py-1.5 pr-3">句子 / 长句</td><td class="py-1.5 pr-3 text-right text-muted">377 / 1132</td><td class="py-1.5 pr-3 text-right text-muted">298 / 864</td><td class="py-1.5 pr-3 text-right font-bold">5.4 / 10.3</td><td class="py-1.5 text-right font-bold text-[#10b981]">55× / 84×</td></tr>
+              <tr><td class="py-1.5 pr-3">首字母简拼 / 退格改字</td><td class="py-1.5 pr-3 text-right text-muted">344 / 152</td><td class="py-1.5 pr-3 text-right text-muted">235 / 140</td><td class="py-1.5 pr-3 text-right font-bold">4.5 / 3.6</td><td class="py-1.5 text-right font-bold text-[#10b981]">53× / 39×</td></tr>
+              <tr class="font-bold"><td class="py-1.5 pr-3">全键均值（最慢单键）</td><td class="py-1.5 pr-3 text-right text-muted">566 (7.3 ms)</td><td class="py-1.5 pr-3 text-right text-muted">440 (5.9 ms)</td><td class="py-1.5 pr-3 text-right text-[#ea580c]">6.4 (0.18 ms)</td><td class="py-1.5 text-right text-[#10b981]">69×</td></tr>
+              <tr class="font-bold"><td class="py-1.5 pr-3">125 万个人词库均值（最慢）</td><td class="py-1.5 pr-3 text-right text-muted">1852 (32 ms)</td><td class="py-1.5 pr-3 text-right text-muted">791 (9 ms)</td><td class="py-1.5 pr-3 text-right text-[#ea580c]">6.0 (&lt;0.2 ms)</td><td class="py-1.5 text-right text-[#10b981]">131×</td></tr>
+            </tbody>
+          </table>
+
+          <table class="w-full text-xs border-collapse min-w-[540px] num">
+            <thead>
+              <tr class="border-b border-line text-left text-muted">
+                <th class="py-1.5 pr-3">公开语料准确率与消融对照（空词库，每键限时 5 ms）</th>
+                <th class="py-1.5 pr-3 text-right">朙月拼音</th>
+                <th class="py-1.5 pr-3 text-right">仅换万象词库</th>
+                <th class="py-1.5 pr-3 text-right">神经拼音方案</th>
+                <th class="py-1.5 text-right">变化</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y border-line text-main">
+              <tr><td class="py-1.5 pr-3">日常对话·词语 / 单字首选命中</td><td class="py-1.5 pr-3 text-right text-muted">85.6% / 59.5%</td><td class="py-1.5 pr-3 text-right text-muted">85.1% / 59.5%</td><td class="py-1.5 pr-3 text-right font-bold">92.2% / 84.3%</td><td class="py-1.5 text-right font-bold text-[#10b981]">+6.6 / +24.8 pp</td></tr>
+              <tr><td class="py-1.5 pr-3">日常对话·短语整句 / 首字母简拼</td><td class="py-1.5 pr-3 text-right text-muted">53.4% / 36.5%</td><td class="py-1.5 pr-3 text-right text-muted">59.1% / 35.8%</td><td class="py-1.5 pr-3 text-right font-bold">78.3% / 60.6%</td><td class="py-1.5 text-right font-bold text-[#10b981]">+24.9 / +24.1 pp</td></tr>
+              <tr><td class="py-1.5 pr-3">日常对话·短语 / 单字翻页率（越低越好）</td><td class="py-1.5 pr-3 text-right text-muted">18.3% / 9.5%</td><td class="py-1.5 pr-3 text-right text-muted">16.0% / 9.0%</td><td class="py-1.5 pr-3 text-right font-bold">6.5% / 2.4%</td><td class="py-1.5 text-right font-bold text-[#10b981]">-64% / -75%</td></tr>
+              <tr><td class="py-1.5 pr-3">单字母误击·词语 / 短语首选命中</td><td class="py-1.5 pr-3 text-right text-muted">12.9% / 4.4%</td><td class="py-1.5 pr-3 text-right text-muted">—</td><td class="py-1.5 pr-3 text-right font-bold">71.6% / 65.1%</td><td class="py-1.5 text-right font-bold text-[#10b981]">+58.7 / +60.7 pp</td></tr>
+              <tr><td class="py-1.5 pr-3">中英混输·逐词 / 整短语首选命中</td><td class="py-1.5 pr-3 text-right text-muted">68.9% / 17.5%</td><td class="py-1.5 pr-3 text-right text-muted">—</td><td class="py-1.5 pr-3 text-right font-bold">84.7% / 50.4%</td><td class="py-1.5 text-right font-bold text-[#10b981]">+15.8 / +32.9 pp</td></tr>
+              <tr><td class="py-1.5 pr-3">128 篇长文学习·术语全拼 / 闲聊回归</td><td class="py-1.5 pr-3 text-right text-muted">91.6% / 81.1%</td><td class="py-1.5 pr-3 text-right text-muted">—</td><td class="py-1.5 pr-3 text-right font-bold">99.9% / 80.8%</td><td class="py-1.5 text-right font-bold text-[#10b981]">+8.3 / -0.3 pp</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <!-- 5. STANDARD OPEN-SOURCE ACKNOWLEDGMENTS & LICENSE -->
+    <section class="card rounded-2xl p-5 sm:p-6 space-y-5 text-xs sm:text-sm text-muted">
+      <div class="space-y-2">
+        <h2 class="text-base font-bold text-main m-0">已知限制</h2>
+        <ul class="m-0 pl-5 space-y-1 list-disc">
+          <li>尚未移植官方附带的 Lua 脚本插件（<code>librime-lua</code>）与词语联想插件（<code>librime-predict</code>）。</li>
+          <li>上下文神经拼音方案目前仅支持全拼；双拼、五笔、仓颉等原有方案沿用高速原生引擎。</li>
+          <li>目前仅支持 64 位 Windows 10 / 11，暂未提供 ARM 版本。</li>
+        </ul>
+      </div>
+
+      <div class="space-y-2 border-t border-line pt-4">
+        <h2 class="text-base font-bold text-main m-0">致谢</h2>
+        <p class="m-0">本项目并非 Rime 官方发行版，亦与社区其他 <code>weasel-rs</code> 项目无关。谨向以下上游开源项目与贡献者致谢：</p>
+        <ul class="m-0 pl-5 space-y-1 list-disc">
+          <li><a class="link font-medium" href="https://github.com/rime/weasel" target="_blank" rel="noreferrer">RIME Weasel</a>（0.18.0，GPL-3.0）与 <a class="link font-medium" href="https://github.com/rime/librime" target="_blank" rel="noreferrer">librime</a>（1.19.0，BSD-3-Clause）— 佛振及全体 Rime 开发者，提供架构设计、交互规范与输入方案生态。</li>
+          <li><a class="link font-medium" href="https://huggingface.co/Voltline/vimeml-tiny-zh-v1" target="_blank" rel="noreferrer">Voltline/vimeml-tiny-zh-v1</a>（GPL-3.0-or-later）— 提供本地 20M 参数中文语言模型权重（本项目未重新训练，仅做 INT8 量化与本地推理实现）。</li>
+          <li><a class="link font-medium" href="https://github.com/amzxyz/rime-wanxiang-data" target="_blank" rel="noreferrer">万象拼音词库</a>（amzxyz，CC BY 4.0）— 提供简体拼音词典数据（去声调适配）。</li>
+          <li><a class="link font-medium" href="https://huggingface.co/datasets/HuggingFaceFW/fineweb-2" target="_blank" rel="noreferrer">FineWeb2</a>（ODC-By 1.0）及 LCCC / KdConv / Tatoeba — 提供英文词频统计与公开评测语料。</li>
+        </ul>
+      </div>
+
+      <div class="space-y-2 border-t border-line pt-4">
+        <h2 class="text-base font-bold text-main m-0">许可证</h2>
+        <p class="m-0">
+          本项目整体遵循 <strong class="text-main">GNU General Public License v3.0 (GPL-3.0)</strong> 发布（与上游 RIME Weasel 保持一致）；其中衍生自 <code>librime</code> 的核心引擎模块沿用 <strong class="text-main">BSD-3-Clause</strong> 许可证。完整许可证原文及第三方版权声明见仓库 <code>LICENSE</code> 与 <code>licenses/</code> 目录。
+        </p>
+        <p class="m-0 text-xs opacity-80">
+          Copyright &copy; 2026 jonathannzhao. Derived from RIME Weasel &amp; librime (Copyright &copy; RIME Developers).
+        </p>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // ---- INTERACTIVE LIVE DEMO (PRODUCT FIRST LOOK) ----
+    const DEMOS = [
+      {
+        context: '她手里拿着一束鲜',
+        keys: 'hua',
+        oldPre: 'hua',
+        oldList: ['1. 话', '2. 花', '3. 化', '4. 画', '5. 划'],
+        oldBadge: '未结合前文',
+        oldNote: '仅按静态词频排序，默认先给“话”，仍需手动翻选。',
+        newPre: 'hua',
+        newList: ['1. 花', '2. 华', '3. 滑', '4. 话', '5. 化'],
+        newBadge: '结合前文 · 首选命中',
+        newNote: '结合光标前文“一束鲜”，首选直接给出“花”。'
+      },
+      {
+        context: '',
+        keys: 'wielai',
+        oldPre: 'wielai',
+        oldList: ['1. 我', '2. 为', '3. 玩', '4. 问', '5. 无'],
+        oldBadge: '无法拼出',
+        oldNote: '无法识别字母颠倒，停留在首字母，只能退格重输。',
+        newPre: 'wie lai',
+        newList: [{ text: '1. 未来', hint: 'wei lai' }, '2. 蔚来', '3. 纬来', '4. 未来AI', '5. 为了AI'],
+        newBadge: '自动纠错 · 首选命中',
+        newNote: '识别按键颠倒，直接纠出“未来”并提示正确拼音。'
+      },
+      {
+        context: '',
+        keys: 'wozaiyongpython',
+        oldPre: 'wo zai yong p y t hon',
+        oldList: ['1. 我在用品樱桃红', '2. 我再也', '3. 我在', '4. 我再', '5. 窝在'],
+        oldBadge: '未切英文模式',
+        oldNote: '未按 Shift 切换英文，将英文强行拆分为无意义汉字。',
+        newPre: 'wo zai yong python',
+        newList: ['1. 我在用python', '2. 我在用Python', '3. 我再用Python', '4. 我在用葡萄红'],
+        newBadge: '免切换 · 中英混输',
+        newNote: '无需切换中英文模式，连续输入即可同时识别中英文。'
+      },
+      {
+        context: '实验采用',
+        keys: 'guangnie',
+        oldPre: 'guang nie',
+        oldList: ['1. 光捏', '2. 光', '3. 广', '4. 逛', '5. 邝'],
+        oldBadge: '缺少领域词',
+        oldNote: '通用词库缺少专业术语，只能逐字查找拼合。',
+        newPre: 'guang nie',
+        newList: ['1. 光镊', '2. 光镊阵列', '3. 光', '4. 广', '5. 逛'],
+        newBadge: '快速学习 · 术语直出',
+        newNote: '将手边的现有文本交给程序，程序快速学习你的领域表述与术语。'
+      }
+    ];
+
+    let demoTimer = null;
+
+    function renderCandidateList(el, items, isNew) {
+      el.innerHTML = items.map((item, idx) => {
+        const cls = idx === 0
+          ? (isNew ? 'ime-hl-new font-bold px-2.5 py-1 rounded-md' : 'ime-hl-old font-semibold px-2.5 py-1 rounded-md')
+          : 'px-2.5 py-0.5 text-muted';
+        const content = typeof item === 'string'
+          ? `<span>${item}</span>`
+          : `<span>${item.text}</span><span class="font-mono text-xs opacity-85">${item.hint}</span>`;
+        return `<div class="${cls} flex justify-between items-center text-sm">${content}</div>`;
+      }).join('');
+    }
+
+    function selectDemo(idx) {
+      if (demoTimer) clearInterval(demoTimer);
+      DEMOS.forEach((_, i) => {
+        document.getElementById('demo-tab-' + i).classList.toggle('active', i === idx);
+      });
+      const d = DEMOS[idx];
+      document.getElementById('demo-context').textContent = d.context;
+      document.getElementById('demo-old-pre').textContent = d.oldPre;
+      document.getElementById('demo-old-badge').textContent = d.oldBadge;
+      document.getElementById('demo-old-note').textContent = d.oldNote;
+      document.getElementById('demo-new-pre').textContent = d.newPre;
+      document.getElementById('demo-new-badge').textContent = d.newBadge;
+      document.getElementById('demo-new-note').textContent = d.newNote;
+      renderCandidateList(document.getElementById('demo-old-list'), d.oldList, false);
+      renderCandidateList(document.getElementById('demo-new-list'), d.newList, true);
+
+      const typingEl = document.getElementById('demo-typing');
+      const keysEl = document.getElementById('demo-keys');
+      const chars = d.keys.split('');
+      let step = 0;
+      const paintStep = () => {
+        step++;
+        typingEl.textContent = d.keys.slice(0, step);
+        keysEl.innerHTML = chars.map((ch, i) => {
+          const active = i === step - 1 ? 'keycap-active' : 'keycap';
+          return `<span class="${active} px-1.5 py-0.5 rounded font-bold">${ch}</span>`;
+        }).join('');
+        if (step >= chars.length && demoTimer) {
+          clearInterval(demoTimer);
+          demoTimer = null;
+        }
+      };
+      paintStep();
+      demoTimer = setInterval(paintStep, 110);
+    }
+
+    // ---- KEYNOTE 2-BAR RENDERER ----
+    function renderTwoBars(targetId, cfg) {
+      const MAX_H = 112;
+      const px = (v) => (v <= 0 ? 3 : Math.max(8, Math.round((v / cfg.maxVal) * MAX_H)));
+      const hLeft = px(cfg.leftVal);
+      const hRight = px(cfg.rightVal);
+      const el = document.getElementById(targetId);
+      el.innerHTML = `
+        <div class="grid grid-cols-2 gap-6 items-end pt-1">
+          <div class="flex flex-col items-center">
+            <div class="h-[152px] flex flex-col items-center justify-end w-full border-b-2 border-line pb-0">
+              <div class="text-lg sm:text-xl font-bold text-muted num leading-tight">${cfg.leftStr}</div>
+              ${cfg.leftSub ? `<div class="text-xs text-muted num mb-1.5">${cfg.leftSub}</div>` : '<div class="mb-1.5"></div>'}
+              <div class="w-20 sm:w-24 rounded-t-xl bar-base transition-all duration-300" style="height: ${hLeft}px;"></div>
+            </div>
+            <div class="text-xs font-medium text-muted text-center pt-2">${cfg.leftLabel}</div>
+          </div>
+          <div class="flex flex-col items-center">
+            <div class="h-[152px] flex flex-col items-center justify-end w-full border-b-2 border-line pb-0">
+              <div class="text-xl sm:text-2xl font-black text-[#ea580c] num leading-tight">${cfg.rightStr}</div>
+              ${cfg.rightSub ? `<div class="text-xs font-semibold text-[#ea580c] num mb-1.5">${cfg.rightSub}</div>` : '<div class="mb-1.5"></div>'}
+              <div class="w-20 sm:w-24 rounded-t-xl bar-hero transition-all duration-300" style="height: ${hRight}px;"></div>
+            </div>
+            <div class="text-xs font-bold text-main text-center pt-2">${cfg.rightLabel}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function setK1(mode) {
+      document.getElementById('k1-btn-a').classList.toggle('active', mode === 'empty');
+      document.getElementById('k1-btn-b').classList.toggle('active', mode === 'big');
+      if (mode === 'empty') {
+        document.getElementById('k1-headline').innerHTML = '<span class="text-3xl sm:text-4xl font-black brand-text num">快 69 倍</span><span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:#10b981;">单键 440 → 6.4 µs</span>';
+        renderTwoBars('k1-bars', {
+          leftLabel: '原版小狼毫 0.18.0', leftVal: 1, leftStr: '1×', leftSub: '440 µs / 键',
+          rightLabel: 'Rust 小狼毫', rightVal: 69, rightStr: '69×', rightSub: '6.4 µs / 键',
+          maxVal: 69
+        });
+      } else {
+        document.getElementById('k1-headline').innerHTML = '<span class="text-3xl sm:text-4xl font-black brand-text num">快 131 倍</span><span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:#10b981;">单键 791 → 6.0 µs</span>';
+        renderTwoBars('k1-bars', {
+          leftLabel: '原版小狼毫 0.18.0', leftVal: 1, leftStr: '1×', leftSub: '791 µs / 键',
+          rightLabel: 'Rust 小狼毫', rightVal: 131, rightStr: '131×', rightSub: '6.0 µs / 键',
+          maxVal: 131
+        });
+      }
+    }
+
+    function setK2(mode) {
+      document.getElementById('k2-btn-a').classList.toggle('active', mode === 'phrase');
+      document.getElementById('k2-btn-b').classList.toggle('active', mode === 'char');
+      if (mode === 'phrase') {
+        document.getElementById('k2-headline').innerHTML = '<span class="text-3xl sm:text-4xl font-black brand-text num">78.3%</span><span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:#10b981;">+24.9 个百分点</span>';
+        renderTwoBars('k2-bars', {
+          leftLabel: '原版朙月拼音', leftVal: 53.4, leftStr: '53.4%', leftSub: '短语一次全对',
+          rightLabel: 'Rust 小狼毫', rightVal: 78.3, rightStr: '78.3%', rightSub: '短语一次全对',
+          maxVal: 100
+        });
+      } else {
+        document.getElementById('k2-headline').innerHTML = '<span class="text-3xl sm:text-4xl font-black brand-text num">少翻 75%</span><span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:#10b981;">越低越省心 ↓</span>';
+        renderTwoBars('k2-bars', {
+          leftLabel: '原版朙月拼音', leftVal: 9.5, leftStr: '9.5%', leftSub: '单字需翻页率',
+          rightLabel: 'Rust 小狼毫', rightVal: 2.4, rightStr: '2.4%', rightSub: '单字需翻页率',
+          maxVal: 10
+        });
+      }
+    }
+
+    function setK3(mode) {
+      document.getElementById('k3-btn-a').classList.toggle('active', mode === 'typo');
+      document.getElementById('k3-btn-b').classList.toggle('active', mode === 'mixed');
+      if (mode === 'typo') {
+        document.getElementById('k3-headline').innerHTML = '<span class="text-3xl sm:text-4xl font-black brand-text num">高 5.5 倍</span><span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:#10b981;">+58.7 个百分点</span>';
+        renderTwoBars('k3-bars', {
+          leftLabel: '原版小狼毫 0.18.0', leftVal: 12.9, leftStr: '12.9%', leftSub: '误击一字母首命中',
+          rightLabel: 'Rust 小狼毫', rightVal: 71.6, rightStr: '71.6%', rightSub: '误击一字母首命中',
+          maxVal: 100
+        });
+      } else {
+        document.getElementById('k3-headline').innerHTML = '<span class="text-3xl sm:text-4xl font-black brand-text num">近 3 倍</span><span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:#10b981;">免切换模式</span>';
+        renderTwoBars('k3-bars', {
+          leftLabel: '原版小狼毫 0.18.0', leftVal: 17.5, leftStr: '17.5%', leftSub: '中英短语整句命中',
+          rightLabel: 'Rust 小狼毫', rightVal: 50.4, rightStr: '50.4%', rightSub: '中英短语整句命中',
+          maxVal: 100
+        });
+      }
+    }
+
+    function setK4(mode) {
+      document.getElementById('k4-btn-a').classList.toggle('active', mode === 'prefix');
+      document.getElementById('k4-btn-b').classList.toggle('active', mode === 'init');
+      if (mode === 'prefix') {
+        document.getElementById('k4-headline').innerHTML = '<span class="text-3xl sm:text-4xl font-black brand-text num">0 → 77.6%</span><span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:#10b981;">前两字出完整术语</span>';
+        renderTwoBars('k4-bars', {
+          leftLabel: '学习文本前', leftVal: 0.0, leftStr: '0%', leftSub: '首页带出专业术语',
+          rightLabel: '学习文本后', rightVal: 77.6, rightStr: '77.6%', rightSub: '首页带出专业术语',
+          maxVal: 100
+        });
+      } else {
+        document.getElementById('k4-headline').innerHTML = '<span class="text-3xl sm:text-4xl font-black brand-text num">95.5%</span><span class="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style="background:#10b981;">+40.1 个百分点</span>';
+        renderTwoBars('k4-bars', {
+          leftLabel: '学习文本前', leftVal: 55.4, leftStr: '55.4%', leftSub: '术语首字母首命中',
+          rightLabel: '学习文本后', rightVal: 95.5, rightStr: '95.5%', rightSub: '术语首字母首命中',
+          maxVal: 100
+        });
+      }
+    }
+
+    selectDemo(0);
+    setK1('empty');
+    setK2('phrase');
+    setK3('typo');
+    setK4('prefix');
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[package]
+name = "ime-lm"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+description = "A small Chinese language model on the CPU: how likely is a candidate after the text before the cursor"
+
+[dependencies]
+memmap2 = "0.9"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Threading"] }

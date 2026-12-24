@@ -1,0 +1,300 @@
+weight	thin	微软雅黑:10ffff,,Segoe UI Emoji:normal:0:FFFFFFFFF,宋体-ExtB
+weight	heavy	Microsoft YaHei:extra_bold:OBLIQUE,微软雅黑
+weight	ultra_light	微软雅黑:0x20,,Noto Sans CJK SC:boldface:0,SF-Pro:FFFFFFFFF:extra_bold
+weight	regular	宋体-ExtB:0x20:ultra_black:,,:0x20:OBLIQUE:1f600,,Microsoft YaHei
+weight	ultra_light	Microsoft YaHei,Segoe UI Emoji:1f600:OBLIQUE,,x_1:medium:Bold:regular,bold:ultra_black:39
+style	normal	Arial:OBLIQUE
+weight	bold	bold::italic:0x20,Segoe UI Emoji:bold:semi_light
+weight	thin	,宋体-ExtB
+weight	ultra_light	微软雅黑,Noto Sans CJK SC:1f600,x_1:Bold:Bold
+style	italic	微软雅黑:normal:OBLIQUE:extra_bold,,Microsoft YaHei:0x20:39
+style	oblique	Noto Sans CJK SC:30:medium:0,Microsoft YaHei:Bold:30:extra_bold,Arial:39:medium,微软雅黑
+weight	thin	bold:medium,Noto Sans CJK SC,bold:regular:boldface:extra_bold,bold::FFFFFFFFF
+style	oblique	bold:39:FFFFFFFFF,x_1
+style	italic	宋体-ExtB
+style	normal	Segoe UI Emoji:1f600,Segoe UI Emoji:regular:normal:normal
+weight	regular	Microsoft YaHei:39:normal:boldface,bold:boldface
+style	oblique	微软雅黑,x_1,微软雅黑:normal,,bold:medium
+style	normal	SF-Pro
+style	normal	:ultra_black:normal:OBLIQUE
+style	normal	微软雅黑:Bold:extra_bold
+style	normal	x_1:1f600,宋体-ExtB:regular:bold,bold:normal:0x20:10ffff,Microsoft YaHei
+weight	thin	Microsoft YaHei:semi_light:Bold:bold,微软雅黑:semi_light:italic:39,宋体-ExtB
+style	italic	Arial:ultra_black,Segoe UI Emoji:medium,SF-Pro:normal:italic:normal
+style	italic	:10ffff
+style	oblique	Arial,宋体-ExtB:ultra_black:ultra_black
+weight	thin	Segoe UI Emoji,,bold:30:0x20,Segoe UI Emoji:1f600:medium,SF-Pro
+style	oblique	SF-Pro,微软雅黑:semi_light:OBLIQUE:1f600,Arial:semi_light:Bold:10ffff
+weight	regular	x_1:semi_light:0
+style	normal	Microsoft YaHei:italic:30:italic,,Segoe UI Emoji:semi_light,,宋体-ExtB
+style	italic	SF-Pro:italic:OBLIQUE,,x_1:Bold,Microsoft YaHei:39:OBLIQUE:
+style	normal	Noto Sans CJK SC,,Noto Sans CJK SC:30:39,Segoe UI Emoji,bold:italic
+style	normal	宋体-ExtB:39:0x20,,微软雅黑,,微软雅黑:regular:italic,SF-Pro:0x20
+style	oblique	Segoe UI Emoji
+weight	thin	x_1:extra_bold,,Microsoft YaHei:regular:italic
+weight	thin	Noto Sans CJK SC:ultra_black:1f600,Arial:Bold:bold
+style	oblique	Arial:ultra_black:italic:ultra_black
+style	oblique	bold:Bold::1f600
+weight	bold	微软雅黑,SF-Pro:10ffff
+weight	thin	:0x20,SF-Pro,Segoe UI Emoji:ultra_black:boldface:0x20,:0
+style	oblique	x_1::Bold:boldface,:0:10ffff:medium
+weight	regular	Segoe UI Emoji:0:boldface:regular
+weight	regular	Arial:boldface:ultra_black,Segoe UI Emoji:regular:Bold,,宋体-ExtB:extra_bold:30,,Arial:10ffff:30:
+weight	bold	微软雅黑
+style	normal	Segoe UI Emoji:FFFFFFFFF:30:medium,x_1:1f600,Microsoft YaHei:ultra_black
+style	oblique	x_1:ultra_black:30,bold:regular,,x_1:OBLIQUE
+style	oblique	微软雅黑:10ffff:extra_bold:30,,宋体-ExtB:ultra_black
+style	normal	Arial:OBLIQUE:0,:ultra_black,,bold:normal:semi_light:FFFFFFFFF,,Microsoft YaHei
+weight	thin	Arial,SF-Pro:ultra_black:semi_light:30,x_1:0:boldface,,Microsoft YaHei::regular:normal
+weight	thin	Arial::0:1f600,,Segoe UI Emoji:Bold:ultra_black:Bold
+weight	bold	Microsoft YaHei:39:boldface:extra_bold,:FFFFFFFFF:ultra_black:normal
+style	italic	SF-Pro
+weight	thin	Microsoft YaHei:0
+weight	heavy	Noto Sans CJK SC:regular:semi_light,:boldface:OBLIQUE
+style	oblique	SF-Pro:10ffff:medium:OBLIQUE,x_1:39,宋体-ExtB:regular:1f600:ultra_black,,Microsoft YaHei:italic:italic
+style	oblique	bold,,,Arial::regular:39
+style	italic	Segoe UI Emoji:39:medium,微软雅黑,x_1:medium:30:OBLIQUE,:FFFFFFFFF
+style	normal	Noto Sans CJK SC:italic:regular
+weight	heavy	微软雅黑:italic,,宋体-ExtB:boldface
+weight	ultra_light	宋体-ExtB:Bold:1f600,,SF-Pro:OBLIQUE:0x20:ultra_black,Noto Sans CJK SC:normal:normal,Microsoft YaHei
+weight	regular	宋体-ExtB:medium,x_1:extra_bold:0:Bold,:medium
+style	oblique	Segoe UI Emoji:FFFFFFFFF,SF-Pro:regular,微软雅黑
+weight	regular	bold:30:extra_bold:0
+weight	regular	Arial:ultra_black:bold,Arial,Segoe UI Emoji:extra_bold:FFFFFFFFF
+style	italic	SF-Pro:semi_light
+weight	heavy	Segoe UI Emoji
+style	normal	:italic:ultra_black,Segoe UI Emoji:regular:bold,微软雅黑,SF-Pro
+weight	bold	,Arial:semi_light:boldface:OBLIQUE
+weight	regular	:extra_bold:medium:Bold,,Noto Sans CJK SC:boldface:FFFFFFFFF,宋体-ExtB,SF-Pro:italic
+weight	heavy	宋体-ExtB:normal:italic:Bold,宋体-ExtB:FFFFFFFFF:39:1f600
+style	normal	微软雅黑:Bold::0x20,Arial:normal:30:boldface
+weight	bold	Segoe UI Emoji:boldface
+weight	heavy	微软雅黑:regular,,Noto Sans CJK SC:regular
+style	oblique	Microsoft YaHei,微软雅黑:medium:30,Arial
+weight	heavy	Segoe UI Emoji:italic:0
+style	oblique	Microsoft YaHei:1f600:FFFFFFFFF:regular
+weight	bold	:FFFFFFFFF,微软雅黑
+style	oblique	Arial:normal
+style	normal	Microsoft YaHei:10ffff,Microsoft YaHei:semi_light
+weight	heavy	x_1:italic,Arial:1f600,微软雅黑:FFFFFFFFF,,宋体-ExtB:normal:semi_light:normal
+weight	heavy	Microsoft YaHei,Noto Sans CJK SC
+weight	ultra_light	宋体-ExtB:39:bold:ultra_black,,bold,,Noto Sans CJK SC,,Noto Sans CJK SC
+weight	ultra_light	bold,微软雅黑:39:bold
+weight	regular	微软雅黑:1f600,Microsoft YaHei:1f600:regular:,,微软雅黑:0:extra_bold
+weight	ultra_light	SF-Pro:extra_bold:medium,bold:,,Noto Sans CJK SC,微软雅黑:boldface
+style	normal	Segoe UI Emoji:italic:10ffff:semi_light,Microsoft YaHei,Arial:FFFFFFFFF,SF-Pro
+weight	bold	Noto Sans CJK SC:1f600:bold,微软雅黑:italic:10ffff:0,x_1:30:OBLIQUE
+style	oblique	bold:10ffff:39:semi_light
+weight	thin	bold:regular:
+style	oblique	宋体-ExtB,,Arial:semi_light:10ffff,,x_1:1f600::ultra_black,Segoe UI Emoji:30:OBLIQUE
+weight	thin	Arial:0x20:0:ultra_black,
+style	normal	Noto Sans CJK SC,,Arial
+style	normal	x_1:30:ultra_black:normal,Segoe UI Emoji:ultra_black:OBLIQUE,Microsoft YaHei,Arial:boldface:boldface:extra_bold
+style	normal	宋体-ExtB:medium:0:10ffff,x_1:0x20
+style	normal	:boldface:regular
+style	oblique	Noto Sans CJK SC,Arial,微软雅黑:boldface,,宋体-ExtB:normal
+style	oblique	Segoe UI Emoji:0x20:boldface:1f600,SF-Pro:medium:extra_bold,Noto Sans CJK SC:10ffff:normal
+weight	thin	bold,微软雅黑
+weight	thin	微软雅黑
+weight	thin	微软雅黑:OBLIQUE:semi_light,Arial:ultra_black
+style	italic	微软雅黑,,SF-Pro
+weight	ultra_light	微软雅黑,:italic:semi_light,Segoe UI Emoji:ultra_black
+style	oblique	Arial:regular:regular,,Noto Sans CJK SC:regular:regular,,Microsoft YaHei::30
+weight	regular	x_1:italic,bold
+weight	thin	SF-Pro,Noto Sans CJK SC:30:ultra_black
+weight	ultra_light	SF-Pro:1f600:
+style	italic	bold:Bold
+style	oblique	Microsoft YaHei:italic:semi_light:medium,Noto Sans CJK SC:10ffff:ultra_black:medium
+weight	regular	微软雅黑:OBLIQUE:0x20
+style	normal	Noto Sans CJK SC:,:ultra_black,Segoe UI Emoji:0:semi_light
+style	normal	Segoe UI Emoji:FFFFFFFFF,bold:normal:boldface
+style	italic	微软雅黑,微软雅黑:bold:italic:
+weight	heavy	Noto Sans CJK SC:italic:extra_bold,Segoe UI Emoji,Microsoft YaHei:italic
+style	italic	微软雅黑:OBLIQUE,x_1:0x20:normal,Noto Sans CJK SC:30:bold,bold
+weight	bold	Noto Sans CJK SC
+style	oblique	微软雅黑,Arial:medium:10ffff:OBLIQUE
+style	normal	Arial:10ffff:30:ultra_black,微软雅黑:0:39,SF-Pro:OBLIQUE
+weight	ultra_light	SF-Pro:medium:1f600
+style	oblique	宋体-ExtB:Bold:OBLIQUE,Arial:regular:39:extra_bold,,x_1::OBLIQUE
+weight	regular	:0
+weight	ultra_light	Segoe UI Emoji:10ffff:39:medium
+style	normal	Segoe UI Emoji:10ffff:,微软雅黑:ultra_black:extra_bold:regular,,微软雅黑:ultra_black:normal:normal
+style	italic	bold,,SF-Pro:30::FFFFFFFFF
+style	normal	Segoe UI Emoji:OBLIQUE:FFFFFFFFF:Bold,Microsoft YaHei
+weight	heavy	宋体-ExtB,bold:semi_light:bold:30
+weight	thin	Arial:boldface
+style	italic	宋体-ExtB:bold:39,Microsoft YaHei:ultra_black
+weight	bold	:FFFFFFFFF:semi_light:30,bold:10ffff:OBLIQUE,SF-Pro,Noto Sans CJK SC:medium
+weight	regular	Noto Sans CJK SC:10ffff:39,宋体-ExtB:italic:OBLIQUE
+style	italic	宋体-ExtB:medium,Microsoft YaHei,,:regular,Segoe UI Emoji
+weight	bold	微软雅黑:0x20:FFFFFFFFF:boldface,Segoe UI Emoji:regular:bold:10ffff,Arial:FFFFFFFFF,x_1:boldface:regular:
+style	italic	微软雅黑:normal:extra_bold,:normal:30:medium,SF-Pro:boldface:OBLIQUE:30,宋体-ExtB:bold:0x20
+weight	bold	微软雅黑:10ffff:medium:Bold
+weight	heavy	微软雅黑:FFFFFFFFF:ultra_black
+style	normal	Noto Sans CJK SC:extra_bold:italic:semi_light,x_1:39:1f600,x_1:0:regular,,宋体-ExtB:39:ultra_black
+weight	ultra_light	Segoe UI Emoji:30:bold:boldface,,SF-Pro:normal:boldface,Microsoft YaHei:FFFFFFFFF
+weight	regular	微软雅黑:OBLIQUE:FFFFFFFFF
+style	italic	Arial:semi_light,,SF-Pro:normal,SF-Pro:normal,Microsoft YaHei
+weight	regular	bold:extra_bold
+weight	heavy	微软雅黑:regular:FFFFFFFFF:1f600,Arial:30:10ffff:medium,SF-Pro,Noto Sans CJK SC:
+weight	thin	:30:Bold:39
+weight	bold	:medium:30,Noto Sans CJK SC:italic,SF-Pro:normal:normal,Noto Sans CJK SC:39
+style	oblique	Arial,宋体-ExtB,宋体-ExtB
+weight	heavy	SF-Pro,宋体-ExtB:OBLIQUE:Bold,Microsoft YaHei:normal:extra_bold:regular,bold:italic
+weight	heavy	SF-Pro:ultra_black,Microsoft YaHei:medium:0x20,,Arial
+style	normal	SF-Pro:Bold,,Segoe UI Emoji:30::boldface,Arial:0x20
+style	oblique	Microsoft YaHei:extra_bold:italic:10ffff,:39
+weight	ultra_light	Segoe UI Emoji:extra_bold:,bold:39:bold:bold
+style	normal	x_1:10ffff:boldface,,Noto Sans CJK SC::1f600:normal
+weight	bold	:OBLIQUE:OBLIQUE,Segoe UI Emoji:Bold:OBLIQUE
+weight	thin	,x_1:0:0x20,Segoe UI Emoji:0
+style	normal	x_1:FFFFFFFFF::30,Arial:normal:boldface:,微软雅黑
+style	oblique	x_1:30,SF-Pro:boldface:ultra_black,,Segoe UI Emoji:OBLIQUE:39,,Noto Sans CJK SC:normal
+weight	thin	Segoe UI Emoji:30:0x20
+style	oblique	bold:bold:boldface
+weight	thin	bold:30,Noto Sans CJK SC:normal:0:regular
+style	italic	x_1:0x20:Bold,x_1
+style	normal	Noto Sans CJK SC:boldface:semi_light,bold,bold
+style	italic	Segoe UI Emoji:medium,x_1:medium,Noto Sans CJK SC:0:30:10ffff
+style	italic	Noto Sans CJK SC:10ffff,,,bold
+weight	ultra_light	微软雅黑:30:normal:OBLIQUE,,微软雅黑:extra_bold:0x20,:regular:bold,,Noto Sans CJK SC:italic
+weight	bold	SF-Pro:FFFFFFFFF:0:bold
+weight	regular	微软雅黑:ultra_black:0x20:0,x_1,SF-Pro,x_1
+style	italic	宋体-ExtB,SF-Pro
+style	oblique	:FFFFFFFFF,SF-Pro:10ffff:semi_light:0x20,Microsoft YaHei
+weight	bold	Microsoft YaHei:0x20:boldface,,Segoe UI Emoji:regular:0x20:,x_1:italic,,x_1:semi_light:ultra_black
+weight	heavy	SF-Pro:ultra_black:medium:1f600,SF-Pro,SF-Pro:30:OBLIQUE:italic
+style	italic	Noto Sans CJK SC:FFFFFFFFF:italic,,宋体-ExtB,Arial:ultra_black:0:30,,bold
+style	italic	x_1,,微软雅黑:bold:extra_bold:1f600,微软雅黑:0
+style	italic	宋体-ExtB:0x20:30,SF-Pro
+style	oblique	微软雅黑:OBLIQUE,宋体-ExtB:FFFFFFFFF:Bold,bold
+style	italic	Microsoft YaHei:0
+weight	heavy	x_1:
+style	oblique	Segoe UI Emoji:0,,bold
+style	oblique	:regular::italic,,宋体-ExtB:10ffff:extra_bold
+style	oblique	SF-Pro:39:extra_bold
+weight	ultra_light	x_1,,Segoe UI Emoji:regular:0:0
+weight	bold	x_1:bold:30:,,SF-Pro:Bold:OBLIQUE
+weight	bold	Microsoft YaHei:10ffff:semi_light,bold:Bold,bold:medium:10ffff,
+weight	ultra_light	Arial:0:30,微软雅黑,Segoe UI Emoji,,Segoe UI Emoji
+style	normal	微软雅黑:39:semi_light,SF-Pro,Segoe UI Emoji:1f600:,bold::extra_bold:normal
+style	oblique	宋体-ExtB:extra_bold:italic:0x20
+weight	bold	Segoe UI Emoji:extra_bold:ultra_black,Arial:regular,,Segoe UI Emoji:0,Noto Sans CJK SC:OBLIQUE:OBLIQUE:boldface
+style	normal	Arial:extra_bold,Microsoft YaHei:regular:extra_bold,Microsoft YaHei:extra_bold,Microsoft YaHei
+weight	thin	SF-Pro:OBLIQUE:OBLIQUE,x_1:OBLIQUE:ultra_black:FFFFFFFFF,,SF-Pro
+style	normal	Microsoft YaHei:39:FFFFFFFFF,x_1::Bold:extra_bold
+weight	regular	Microsoft YaHei:boldface:extra_bold
+style	italic	Arial:FFFFFFFFF:semi_light:italic,bold:0:Bold:medium
+weight	regular	bold:medium,Arial:ultra_black:10ffff,
+style	italic	Microsoft YaHei,Noto Sans CJK SC:ultra_black:bold,Arial:1f600:extra_bold,Microsoft YaHei:normal:0:bold
+style	oblique	宋体-ExtB,Microsoft YaHei:boldface:1f600:normal
+weight	bold	Segoe UI Emoji,x_1
+weight	heavy	SF-Pro:OBLIQUE:bold,Noto Sans CJK SC:medium:OBLIQUE:FFFFFFFFF,bold:
+weight	heavy	Noto Sans CJK SC:normal:medium:extra_bold,微软雅黑:extra_bold:OBLIQUE:39,,Arial:boldface:1f600
+weight	bold	SF-Pro::1f600:FFFFFFFFF,宋体-ExtB:0x20,Noto Sans CJK SC,Microsoft YaHei
+weight	heavy	bold:semi_light:OBLIQUE,,
+weight	heavy	::italic,,x_1:FFFFFFFFF
+weight	heavy	Microsoft YaHei:italic:0:medium,,bold:30:30:39,宋体-ExtB:FFFFFFFFF:1f600,x_1
+style	normal	:boldface:boldface,,宋体-ExtB:bold:0:regular
+weight	heavy	Noto Sans CJK SC:medium,,微软雅黑:bold:39:extra_bold,,SF-Pro:semi_light:0x20:ultra_black,Arial:ultra_black
+weight	heavy	SF-Pro:bold:Bold:10ffff
+style	italic	Noto Sans CJK SC:OBLIQUE,Noto Sans CJK SC:semi_light:1f600:medium,:39:OBLIQUE
+weight	thin	Arial,Noto Sans CJK SC:0x20:boldface
+style	oblique	Arial:39:OBLIQUE
+style	italic	::boldface:Bold,,bold:30
+style	oblique	Arial:10ffff:FFFFFFFFF:0x20,Segoe UI Emoji:Bold::0,Microsoft YaHei:FFFFFFFFF:bold:ultra_black,:1f600:semi_light
+weight	bold	SF-Pro:normal:boldface:FFFFFFFFF
+style	oblique	Microsoft YaHei:FFFFFFFFF:regular,,Arial:Bold::normal,,Arial:1f600:FFFFFFFFF:1f600
+weight	regular	Microsoft YaHei:boldface:normal:0x20,Microsoft YaHei:10ffff:OBLIQUE:30,Noto Sans CJK SC,bold
+weight	ultra_light	bold,Noto Sans CJK SC:Bold:
+weight	ultra_light	:semi_light
+weight	regular	:regular,SF-Pro
+style	oblique	Microsoft YaHei:OBLIQUE:10ffff
+style	normal	Segoe UI Emoji:medium
+style	normal	Arial:30,bold,Noto Sans CJK SC
+style	oblique	宋体-ExtB:boldface,bold:regular:ultra_black:0x20,,x_1:30
+weight	thin	Microsoft YaHei:bold
+style	italic	SF-Pro:medium:regular:,Arial:1f600:bold:regular,,SF-Pro:semi_light:10ffff,,bold:extra_bold
+weight	regular	::medium,bold:30,bold::39,,SF-Pro:italic:FFFFFFFFF:0x20
+weight	ultra_light	Microsoft YaHei:0x20:bold:0x20,:normal,,bold,,宋体-ExtB:Bold
+weight	thin	SF-Pro:Bold:ultra_black,宋体-ExtB,Arial::italic
+weight	regular	微软雅黑:boldface:boldface:FFFFFFFFF
+style	oblique	Microsoft YaHei:0x20:,SF-Pro,,Segoe UI Emoji
+style	oblique	bold:extra_bold,Arial:0:FFFFFFFFF:39
+style	normal	微软雅黑
+weight	bold	
+style	oblique	SF-Pro,x_1:0:1f600,,Noto Sans CJK SC:0
+weight	bold	x_1:,,Noto Sans CJK SC::0:semi_light
+style	normal	Arial:extra_bold:ultra_black:10ffff
+style	italic	Segoe UI Emoji:italic,Segoe UI Emoji,宋体-ExtB:extra_bold:medium:regular,x_1::30:medium
+style	italic	Noto Sans CJK SC:bold:boldface:bold
+style	italic	bold,,Segoe UI Emoji:normal
+weight	ultra_light	Microsoft YaHei,Arial:bold:0x20:italic
+style	oblique	x_1:extra_bold,,SF-Pro
+style	oblique	bold,:medium:0x20,宋体-ExtB:1f600:39
+weight	heavy	bold:
+style	oblique	宋体-ExtB:italic,x_1:Bold:1f600:boldface,,x_1:regular,x_1
+style	italic	微软雅黑
+style	oblique	Arial,,宋体-ExtB:medium,Arial:boldface:regular,:OBLIQUE:regular
+weight	ultra_light	Microsoft YaHei:italic:regular,Segoe UI Emoji:0x20:italic,微软雅黑:1f600
+weight	bold	宋体-ExtB:0x20,SF-Pro:Bold,Arial:regular
+style	italic	宋体-ExtB,宋体-ExtB:medium
+style	oblique	Microsoft YaHei:extra_bold:semi_light:normal,,SF-Pro
+style	normal	
+weight	bold	:regular,宋体-ExtB,Arial
+style	oblique	宋体-ExtB:OBLIQUE:ultra_black:normal,Segoe UI Emoji,bold:0x20:OBLIQUE
+style	oblique	SF-Pro:Bold:39:semi_light,Microsoft YaHei:regular,,::OBLIQUE:regular,bold::bold
+style	oblique	宋体-ExtB:semi_light:bold,x_1:1f600
+style	italic	Segoe UI Emoji:::10ffff,,Microsoft YaHei:30:semi_light:30,,Arial,bold
+weight	regular	Microsoft YaHei
+style	normal	宋体-ExtB:bold,,x_1:Bold
+style	oblique	Microsoft YaHei:Bold
+weight	thin	微软雅黑:FFFFFFFFF,Segoe UI Emoji:regular,Arial:regular:OBLIQUE:30
+weight	heavy	:boldface,Segoe UI Emoji,bold:semi_light:0x20
+style	oblique	x_1:OBLIQUE:italic:ultra_black
+weight	heavy	微软雅黑:normal,Microsoft YaHei:39
+style	italic	Microsoft YaHei:boldface:boldface:0,Segoe UI Emoji:ultra_black:boldface
+style	normal	Noto Sans CJK SC:bold::Bold
+style	oblique	微软雅黑:0x20,x_1:0x20:semi_light:medium
+style	oblique	Segoe UI Emoji:ultra_black:39,宋体-ExtB:30,bold
+weight	thin	宋体-ExtB:39
+style	normal	Arial,微软雅黑:ultra_black:0x20
+weight	bold	bold,Arial:regular,
+weight	ultra_light	bold:FFFFFFFFF:boldface
+style	normal	SF-Pro,,x_1,,Microsoft YaHei:Bold:39:boldface
+style	italic	:medium:OBLIQUE,微软雅黑:normal,,Arial
+style	italic	x_1:bold:normal:normal
+style	oblique	:Bold
+weight	thin	x_1:30:0x20,x_1:italic,,Noto Sans CJK SC:bold:regular
+style	normal	Segoe UI Emoji:0:Bold,Arial,Microsoft YaHei:OBLIQUE:Bold,微软雅黑:OBLIQUE:extra_bold
+style	normal	Microsoft YaHei:30:39:OBLIQUE,宋体-ExtB,:medium,SF-Pro:semi_light:extra_bold:bold
+style	italic	SF-Pro
+style	normal	Noto Sans CJK SC:semi_light,Arial:semi_light:OBLIQUE:extra_bold,Arial
+weight	regular	Microsoft YaHei:semi_light,,bold,,Arial:bold::italic,,:30:0
+style	italic	Arial:boldface,,微软雅黑:30,,微软雅黑:regular:0,Noto Sans CJK SC:30:0x20
+weight	ultra_light	SF-Pro:medium,Arial,,宋体-ExtB
+weight	regular	宋体-ExtB,宋体-ExtB:italic,,Arial:ultra_black:extra_bold,Arial:regular:regular:30
+weight	thin	Arial:boldface:0x20:normal,:semi_light,:FFFFFFFFF:OBLIQUE:italic,Noto Sans CJK SC:ultra_black
+weight	regular	宋体-ExtB:1f600
+style	normal	宋体-ExtB:boldface:Bold,Segoe UI Emoji:1f600
+style	italic	x_1::regular
+style	oblique	Microsoft YaHei:30:0x20,Segoe UI Emoji:semi_light
+style	oblique	宋体-ExtB:bold,bold:10ffff:normal:,SF-Pro:extra_bold:regular:semi_light,微软雅黑:boldface
+style	italic	Microsoft YaHei,Segoe UI Emoji,宋体-ExtB:10ffff:
+weight	thin	x_1::FFFFFFFFF:extra_bold,Noto Sans CJK SC,SF-Pro,,宋体-ExtB:ultra_black:1f600:italic
+style	oblique	SF-Pro:bold:extra_bold:normal,Microsoft YaHei:0x20:1f600,微软雅黑:30:medium,,x_1:
+weight	heavy	微软雅黑:regular:0x20:10ffff
+weight	ultra_light	Microsoft YaHei:regular:normal:regular,,SF-Pro
+weight	heavy	SF-Pro,,Microsoft YaHei
+style	italic	,bold:boldface
+weight	bold	Segoe UI Emoji:extra_bold,Arial:39,,Segoe UI Emoji:bold,微软雅黑:30:italic
+style	italic	Noto Sans CJK SC:OBLIQUE:FFFFFFFFF:1f600
+weight	regular	Segoe UI Emoji:ultra_black:medium,x_1,,宋体-ExtB:10ffff:Bold:FFFFFFFFF
+weight	regular	x_1:boldface
+weight	regular	Segoe UI Emoji:extra_bold:extra_bold,Segoe UI Emoji:10ffff,x_1:regular:ultra_black:boldface
+weight	thin	SF-Pro:10ffff,微软雅黑:normal:1f600,,宋体-ExtB:extra_bold:normal
+weight	heavy	微软雅黑:0,bold:Bold:30:boldface
+style	oblique	bold:OBLIQUE
+weight	heavy	Noto Sans CJK SC:FFFFFFFFF,微软雅黑:0x20:FFFFFFFFF:FFFFFFFFF,Noto Sans CJK SC:medium,微软雅黑:Bold:1f600:semi_light
+weight	ultra_light	Microsoft YaHei
+weight	thin	宋体-ExtB:boldface:1f600:bold,微软雅黑:10ffff:bold:1f600,,宋体-ExtB:0x20:0

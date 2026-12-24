@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = ["tools/oracle", "tools/typing-exam", "tools/dict-import", "crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+# Fast to build; used for tests.
+[profile.dev]
+opt-level = 1
+debug = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = 0
+
+# Used for benchmarks while developing.
+[profile.release]
+opt-level = 3
+codegen-units = 16
+debug = 1
+
+# What gets installed.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = 1

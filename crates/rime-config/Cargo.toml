@@ -1,0 +1,8 @@
+[package]
+name = "rime-config"
+version.workspace = true
+edition.workspace = true
+license = "BSD-3-Clause"
+description = "librime's configuration system: YAML trees, __include/__patch compiler, deployed and custom settings"
+
+[dependencies]

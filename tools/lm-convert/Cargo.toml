@@ -1,0 +1,12 @@
+# Not a member of the workspace above: it is run once for each new model.
+[workspace]
+
+[package]
+name = "lm-convert"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Turns the published weights and tokenizer of vimeml-tiny-zh-v1 into the file that ime-lm maps"
+
+[dependencies]
+ime-lm = { path = "../../crates/ime-lm" }

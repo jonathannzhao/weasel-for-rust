@@ -1,0 +1,78 @@
+Rust 小狼毫附带的方案、码表和词典
+================================
+
+取自官方小狼毫 0.18.0 安装包的 data 文件夹，未作改动。各部分来自下列项目，依各自的许可证发布；
+LGPL-3.0 的全文在 LGPL-3.0.txt（它以 GPL-3.0 为基础，全文在上一级的 LICENSE.txt），
+Apache-2.0 的全文在 OpenCC-Apache-2.0.txt。作者名单照录各项目的 AUTHORS 文件。
+
+weasel.yaml
+  https://github.com/rime/weasel ，GPL-3.0
+
+opencc 文件夹
+  https://github.com/BYVoid/OpenCC ，Apache-2.0
+
+default.yaml key_bindings.yaml punctuation.yaml symbols.yaml
+  https://github.com/rime/rime-prelude ，LGPL-3.0
+    Gong Chen <chen.sst@gmail.com> : (LGPL)
+      default.yaml
+    Patrick <ipatrickmac@qq.com>, Gong Chen <chen.sst@gmail.com> : (LGPL)
+      symbols.yaml
+
+essay.txt
+  https://github.com/rime/rime-essay ，LGPL-3.0
+    Gong Chen <chen.sst@gmail.com>, Kunki Chiu <cokunhui@gmail.com>, ksqsf <justksqsf@gmail.com> : (LGPL)
+    refined data from Chewing / 新酷音 (LGPL),
+    opencc / 開放中文轉換 (Apache License version 2),
+    Android Pinyin IME (Apache License version 2) and
+    moedict.tw／萌典 (CC0 1.0)
+      essay.txt
+    With inspirations from the following resources for Simplified Chinese:
+    rime-ice and rime-frost
+
+luna_pinyin*.yaml luna_quanpin.schema.yaml pinyin.yaml
+  https://github.com/rime/rime-luna-pinyin ，LGPL-3.0
+    Gong Chen <chen.sst@gmail.com>, Kunki Chiu <cokunhui@gmail.com> : (LGPL)
+    refined data from Chewing / 新酷音 (LGPL),
+    opencc / 開放中文轉換 (Apache License version 2),
+    Android Pinyin IME (Apache License version 2),
+    moedict.tw／萌典 (CC0 1.0)
+      luna_pinyin*.yaml
+
+terra_pinyin*.yaml
+  https://github.com/rime/rime-terra-pinyin ，LGPL-3.0
+    Gong Chen <chen.sst@gmail.com>, Kunki Chiu <cokunhui@gmail.com> : (LGPL)
+    refined data from Chewing / 新酷音 (LGPL),
+    opencc / 開放中文轉換 (Apache License version 2),
+    Android Pinyin IME (Apache License version 2) and
+    moedict.tw／萌典 (CC0 1.0)
+      terra_pinyin*.yaml
+
+bopomofo*.yaml detenele.schema.yaml zhuyin.yaml
+  https://github.com/rime/rime-bopomofo ，LGPL-3.0
+    Gong Chen <chen.sst@gmail.com> : (LGPL)
+      bopomofo*.schema.yaml
+
+stroke.*.yaml
+  https://github.com/rime/rime-stroke ，LGPL-3.0
+    四季的風, 雪齋 <leoyoontsaw@gmail.com>, Kunki Chou <cokunhui@gmail.com> : (LGPL)
+    redistributed under LGPL after the licensing statement of CNS11643 database:
+    http://www.cns11643.gov.tw/AIDB/copyright.do
+      preset/stroke.*.yaml
+    宋天 (http://soongsky.com/) : (LGPL)
+
+cangjie5*.yaml
+  https://github.com/rime/rime-cangjie ，LGPL-3.0
+    Derived from ibus-table by acevery (Yu Yuwei) : (LGPL)
+    and based on original work by 朱邦復 / Chu Bong-Foo : (Public Domain)
+      cangjie5.dict.yaml
+    Gong Chen <chen.sst@gmail.com> : (LGPL)
+      cangjie5*.schema.yaml
+
+rime-install.bat
+  https://github.com/rime/plum ，LGPL-3.0
+
+7z.exe 7z.dll
+  7-zip-license.txt
+
+curl.exe curl-ca-bundle.crt
+  COPYING-curl.txt

@@ -1,0 +1,135 @@
+# A schema without a dictionary: the punctuation translator serves as one, because letters are tagged
+# "punct" as well. So all that is compared are the processors, the segmentors and the punctuation.
+switches:
+  - {name: ascii_mode, reset: 0, states: [中, A]}
+  - {name: full_shape, reset: 0, states: [半, 全]}
+  - {name: ascii_punct, reset: 0, states: [。, .]}
+  - {options: [one, two, three], reset: 1, states: [一, 二, 三]}
+  - {options: [_red, _green], states: [紅, 綠]}
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - affix_segmentor@lookup
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " '"
+abc_segmentor:
+  extra_tags: [punct, again, abc]
+lookup: {tag: lookup, prefix: '`', suffix: "'", tips: 〔查〕, closing_tips: 〔完〕, extra_tags: [punct]}
+recognizer:
+  patterns:
+    email: '^[A-Za-z][-_.0-9A-Za-z]*@.*$'
+    uppercase: "[A-Z][-_+.'0-9A-Za-z]*$"
+    url: '^(www[.]|https?:|ftp[.:]|mailto:|file:).*$|^[a-z]+[.].+$'
+    lookup: "`[a-z]*'?$"
+    punct: '^/([0-9]0?|[A-Za-z]+)$'
+key_binder:
+  bindings:
+    - {when: composing, accept: Control+p, send: Up}
+    - {when: composing, accept: Control+n, send: Down}
+    - {when: composing, accept: Control+b, send: Left}
+    - {when: composing, accept: Control+f, send: Right}
+    - {when: composing, accept: Control+a, send: Home}
+    - {when: composing, accept: Control+e, send: End}
+    - {when: composing, accept: Control+d, send: Delete}
+    - {when: composing, accept: Control+h, send: BackSpace}
+    - {when: composing, accept: Control+g, send: Escape}
+    - {when: has_menu, accept: minus, send: Page_Up}
+    - {when: has_menu, accept: equal, send: Page_Down}
+    - {when: paging, accept: comma, send: Page_Up}
+    - {when: has_menu, accept: period, send: Page_Down}
+    - {when: always, accept: Control+1, toggle: ascii_mode}
+    - {when: always, accept: Control+2, toggle: full_shape}
+    - {when: always, accept: Control+3, toggle: ascii_punct}
+    - {when: always, accept: Control+4, toggle: two}
+    - {when: always, accept: Control+5, toggle: '@4'}
+    - {when: always, accept: Control+6, set_option: three}
+    - {when: always, accept: Control+7, unset_option: three}
+    - {when: always, accept: Control+8, toggle: _linear}
+    - {when: always, accept: Control+9, toggle: _vertical}
+    - {when: always, accept: Control+0, toggle: soft_cursor}
+    - {when: always, accept: Control+k, toggle: '@x'}
+    - {when: composing, accept: Control+j, send_sequence: 'hao{space}ni'}
+    - {when: always, accept: Control+j, send_sequence: 'ni{Left}{Left}'}
+    - {when: has_menu, accept: Control+j, send: '2'}
+    - {when: always, accept: Control+l, unset_option: full_shape}
+    - {when: predicting, accept: Control+u, send: '1'}
+    - {when: always, accept: Control+u, set_option: ascii_punct}
+    - {when: always, accept: Control+Shift+1, select: .next}
+    - {when: always, accept: Control+o, select: keys_fluid}
+    - {when: always, accept: Control+q, select: keys_menu}
+    - {when: always, accept: Control+x, select: no_such_schema}
+menu: {page_size: 3}
+punctuator:
+  digit_separators: ".:,'"
+  full_shape:
+    ' ': {commit: '　'}
+    ',': {commit: ，}
+    '.': {commit: 。}
+    ':': {commit: ：}
+    '"': {pair: [“, ”]}
+    "'": {pair: [‘, ’]}
+    '/': [／, ÷]
+    '[': [「, 【, 〔, ［]
+    '-': －
+    '!': ！
+    '#': [＃, ⌘]
+  half_shape:
+    ',': {commit: ，}
+    '.': {commit: 。}
+    ':': {commit: ：}
+    '"': {pair: [“, ”]}
+    "'": {pair: [‘, ’]}
+    '/': [、, '/', ／, ÷]
+    '[': [「, 【, 〔, ［]
+    '-': '-'
+    '!': {commit: ！}
+    '#': '#'
+    '~': [~, ～, ･, ¥]
+    '(': {pair: [（]}
+    ')': {comma: x}
+    '*': [[x], ＊]
+    '&': [[x], {y: z}]
+    '^': {commit: [x], pair: […, ⋯]}
+  symbols:
+    a: [啊, 阿, 吖]
+    ai: [爱, 哀, 挨, 埃, 癌, 矮, 艾]
+    an: [安, 按, 案, 暗]
+    e: [饿, 鹅]
+    en: [恩]
+    g: [个]
+    h: [好, 和, 会]
+    ha: [哈]
+    hao: [好, 号, 毫, 浩, 耗, 豪, 郝, 皓]
+    hai: [还, 海]
+    n: [你, 那, 年, 能]
+    ni: [你, 尼, 泥, 拟, 逆]
+    nih: [你好]
+    niha: [你哈]
+    nihao: [你好, 你号]
+    o: [哦]
+    x: [小]
+    xi: [西, 系]
+    "xi'an": [西安]
+    xian: [先, 县, 现, 线]
+    zh: {commit: 中}
+    zhong: {pair: [中, 众]}
+    guo: 国
+    /fh: [©, ®, ℗, ⓘ, ℠, ™]
+    /1: [一, 壹]
+    /10: [十, 拾]

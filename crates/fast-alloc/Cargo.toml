@@ -1,0 +1,8 @@
+[package]
+name = "fast-alloc"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+description = "A global allocator for programs that make many small, short-lived allocations"
+
+[dependencies]

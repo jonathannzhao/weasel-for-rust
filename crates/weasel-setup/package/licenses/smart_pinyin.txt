@@ -1,0 +1,27 @@
+神经拼音（smart_pinyin）的方案、词库和模型
+==========================================
+
+方案 data\smart_pinyin.schema.yaml
+  按 https://github.com/rime/rime-luna-pinyin 的“朙月拼音·简化字”改写，LGPL-3.0，全文在 LGPL-3.0.txt。
+
+词库 data\smart_pinyin.dict.yaml
+  取自万象拼音的词库，作者 amzxyz，https://github.com/amzxyz/rime-wanxiang-data ，
+  发布 dict-nightly 的 dicts.zip，版本 2026-12-22 08:33 UTC。
+  许可证 CC BY 4.0，https://creativecommons.org/licenses/by/4.0/ 。
+  改动：取字、基础、多音、错音、地名、名人、艺人七张表；去掉声调，把去掉以后字和音都相同的条目合并，
+  频率相加；“嗯”的 n、ng 改成 en，不收 m、hm 两个音；单字的频率一部分来自它在词里出现的次数。
+
+英文词表 data\smart_pinyin.english.txt
+  夹在汉字中间的英文词和它们的次数，数自 FineWeb2 中文部分的测试集，
+  https://huggingface.co/datasets/HuggingFaceFW/fineweb-2 ，许可证 ODC-By 1.0，https://opendatacommons.org/licenses/by/1-0/ 。
+  那里少见的词和半中半英的词取自万象拼音的 en.dict.yaml、mixed.dict.yaml，出处和许可证同上面的词库。
+  改动：去掉其实是拼音的和广告里才有的。生成的程序是 Rust 小狼毫源代码里的 tools/typing-exam/english.pl。
+
+模型 data\smart_pinyin.model
+  取自 Voltline/vimeml-tiny-zh-v1，https://huggingface.co/Voltline/vimeml-tiny-zh-v1 ，
+  修订 4786b99ab42d2dfdc61d124927107e41c06f3cc0；它的源代码在 https://github.com/Voltline/VimeML 。
+  许可证 GPL-3.0 或更新版本，另有一条附加许可。原文照附：
+    smart_pinyin.model-LICENSE.txt
+    smart_pinyin.model-LICENSE-EXCEPTION.txt
+    smart_pinyin.model-NOTICE.txt（训练数据的出处和署名）
+  改动：权重由 32 位浮点数转成 8 位整数，和分词表合成一个文件。转换程序是 Rust 小狼毫源代码里的 tools/lm-convert。

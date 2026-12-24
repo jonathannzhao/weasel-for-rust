@@ -1,0 +1,21 @@
+# How to build the DLL that gets installed. Cargo reads this file only when it runs in this
+# directory:
+#
+#   cd crates/weasel-tsf
+#   cargo build --profile tsf --target x86_64-pc-windows-msvc
+#   cargo build --profile tsf --target i686-pc-windows-msvc
+#
+# The C runtime is linked in, because the programs that load the DLL need not have it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# Like the workspace's `dist`, but panics unwind: they are caught at every entry point.
+# With `panic = "abort"` a bug in here would take the user's program down.
+[profile.tsf]
+inherits = "release"
+panic = "unwind"
+lto = "fat"
+codegen-units = 1
+debug = 1

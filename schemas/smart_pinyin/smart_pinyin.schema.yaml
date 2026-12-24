@@ -1,0 +1,166 @@
+# Rime schema
+# encoding: utf-8
+
+schema:
+  schema_id: smart_pinyin
+  name: 神经拼音
+  version: "2026-12-24"
+  author:
+    - 佛振 <chen.sst@gmail.com>
+    - 词库：amzxyz（万象拼音）
+  description: |
+    全拼输入简化字。按键、标点、简拼和纠错与“朙月拼音·简化字”相同，词库换成简体原生的万象词库，
+    词频是新的，不再由繁体转换。字母打错了，会照前后文猜原来想打的是什么。
+    词库取自 https://github.com/amzxyz/rime-wanxiang-data ，CC BY 4.0 许可；去掉了声调。
+  dependencies:
+    - stroke
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中文, 西文 ]
+    abbrev: [ 中, Ａ ]
+  - name: full_shape
+    states: [ 半角, 全角 ]
+  # 次序和名字与朙月拼音相同，快捷键照旧；词库本是简体，所以要转换的是另外三种
+  - options:
+      - zh_hant
+      - zh_hans
+      - zh_hant_hk
+      - zh_hant_tw
+    reset: 1
+    states:
+      - 傳統漢字
+      - 简化字
+      - 香港字形
+      - 臺灣字形
+    abbrev: [ 漢, 简, 港, 臺 ]
+  - name: ascii_punct
+    states: [ 。，, ．， ]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - table_translator@custom_phrase
+    - reverse_lookup_translator
+    - script_translator
+  filters:
+    - simplifier@zh_hant
+    - simplifier@zh_hant_hk
+    - simplifier@zh_hant_tw
+    - uniquifier
+
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcba
+  delimiter: " '"
+  algebra:
+    __patch:
+      - pinyin:/abbreviation
+      - pinyin:/spelling_correction
+      - pinyin:/key_correction
+
+translator:
+  dictionary: smart_pinyin
+  user_dict: smart_pinyin
+  # my_words：旧用户词典里词和拼音放反了的条目，改正以后放在这里；my_texts：从你给的文章里学来的词
+  packs: [ my_words, my_texts ]
+  # 看光标前面的文字选词：由小型神经网络估计每个候选有多合适，再加上用户自己的习惯。没有模型文件就按词频排
+  choice:
+    model: smart_pinyin.model
+    slips:
+      # 最多当作打错了几个字母；头八个字母里算一个，往后每八个再算一个。写 0 就不猜，打什么算什么。
+      most: 3
+      # 两个元音打颠倒，比如 huang 打成 haung，一开始当作平常人的几倍。往后照你自己犯的次数调。
+      vowels: 2
+    # 夹在汉字中间的英文词，一行一个，后面是在中文网页里数到的次数。你自己打过的另外记在用户文件夹的 english_words.txt。
+    # 不要中英混打就把这一行删掉。
+    words: smart_pinyin.english.txt
+  preedit_format:
+    - xform/([nl])v/$1ü/
+    - xform/([nl])ue/$1üe/
+    - xform/([jqxy])v/$1u/
+
+# 从你写过的文章里学：用户文件夹里 texts 下面的纯文本（txt、md、tex），每篇里常用的词、术语和常接在一起的话都记下来。
+# 右键菜单“从文章里学”会替你放进去。想要它忘掉哪篇，把那个文件删掉，再重新部署。
+texts:
+  folder: texts
+  pack: my_texts
+
+# 第一次部署时，从旧方案的用户词典接手用过的词
+adopt:
+  user_dict: luna_pinyin
+  opencc_config: t2s.json
+  pack: my_words
+
+custom_phrase:
+  dictionary: ""
+  user_dict: custom_phrase
+  db_class: stabledb
+  enable_completion: false
+  enable_sentence: false
+  initial_quality: 1
+
+reverse_lookup:
+  dictionary: stroke
+  enable_completion: true
+  prefix: "`"
+  suffix: "'"
+  tips: 〔筆畫〕
+  preedit_format:
+    - xlit/hspnz/一丨丿丶乙/
+  comment_format:
+    - xform/([nl])v/$1ü/
+
+punctuator:
+  import_preset: symbols
+
+key_binder:
+  import_preset: default
+  bindings:
+    - { when: always, accept: Control+Shift+4, toggle: zh_hans }
+    - { when: always, accept: Control+Shift+dollar, toggle: zh_hans }
+
+recognizer:
+  import_preset: default
+  patterns:
+    punct: '^/([0-9]0?|[A-Za-z]+)$'
+    reverse_lookup: "`[a-z]*'?$"
+
+zh_hant:
+  option_name: zh_hant
+  opencc_config: s2t.json
+  tips: none
+  excluded_types: [ reverse_lookup ]
+
+zh_hant_hk:
+  option_name: zh_hant_hk
+  opencc_config: s2hk.json
+  tips: none
+  excluded_types: [ reverse_lookup ]
+
+zh_hant_tw:
+  option_name: zh_hant_tw
+  opencc_config: s2tw.json
+  tips: none
+  excluded_types: [ reverse_lookup ]
+
+__patch:
+  # 语言模型的参数，和模型文件一起安装；没有这个文件就不用模型
+  - smart_pinyin_model:/patch?
+  # 用户自己的设置
+  - smart_pinyin.custom:/patch?

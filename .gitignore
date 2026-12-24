@@ -1,0 +1,8 @@
+/target
+/work
+/models
+/oracle
+/upstream
+/testdata
+/crates/*/out
+*.new

@@ -1,0 +1,31 @@
+[package]
+name = "weasel-tsf"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+description = "The text service (TSF) DLL that Windows loads into every application"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+weasel-ipc = { path = "../weasel-ipc" }
+weasel-ui = { path = "../weasel-ui", optional = true }
+windows = { version = "0.101", features = [
+  "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Environment", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Registry",
+  "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Threading", "Win32_System_Variant",
+  "Win32_Globalization", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_TextServices",
+  "Win32_UI_WindowsAndMessaging",
+] }
+# part of the windows crate; the #[implement] macro names it directly
+windows-core = "0.101"
+
+[features]
+default = ["ui"]
+# Show candidates through crates/weasel-ui. Without it they are only offered to applications
+# that draw them themselves, which is all a program needs that only wants `register`.
+ui = ["dep:weasel-ui"]
+
+[dev-dependencies]
+windows = { version = "0.101", features = ["Win32_System_StationsAndDesktops", "Win32_UI_Controls", "Win32_UI_Controls_RichEdit"] }

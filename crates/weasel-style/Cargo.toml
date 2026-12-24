@@ -1,0 +1,10 @@
+[package]
+name = "weasel-style"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+description = "Turns weasel.yaml into the UIStyle the candidate window draws with"
+
+[dependencies]
+rime-config = { path = "../rime-config" }
+weasel-ipc = { path = "../weasel-ipc" }

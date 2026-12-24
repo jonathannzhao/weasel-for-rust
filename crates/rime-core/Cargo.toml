@@ -1,0 +1,15 @@
+[package]
+name = "rime-core"
+version.workspace = true
+edition.workspace = true
+license = "BSD-3-Clause"
+description = "Input engine: a Rust port of librime with incremental composition"
+
+[dependencies]
+rime-config = { path = "../rime-config" }
+rime-dict = { path = "../rime-dict" }
+rime-opencc = { path = "../rime-opencc" }
+word-choice = { path = "../word-choice" }
+compact_str = "0.9"
+memmap2 = "0.9"
+smallvec = { version = "1.15", features = ["union", "const_generics"] }

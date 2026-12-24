@@ -1,0 +1,24 @@
+	windows	Windows
+	woyongwindows	我用Windows
+	python	Python
+	github	GitHub
+	yongpythonxieyigejiaoben	用Python写一个脚本
+	kalaok	卡拉OK
+	women	我们
+	song	送
+	he	和
+	nihao	你好
+	zenmeyong	怎么用
+	zhongguo	中国
+	taishuai	太帅
+	jintainzenmeyang	今天怎么样
+	qwen{Return}	qwen
+	woyongqwen	我用qwen
+	woyongqwenxiedaima{space}	我用qwen写代码
+	yongqwenxiedaima	用qwen写代码
+这是我的 github	cangku	仓库
+machine	learning	 learning
+machine	xuexi	学习
+	tijiaopr	提交PR
+	jiagetoken{space}	加个Token
+	shaoleyigetoken	少了一个Token

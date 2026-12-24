@@ -1,0 +1,20 @@
+[package]
+name = "typing-exam"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+description = "Simulated typing against the engine: how good a way of choosing words is for somebody who types"
+
+[features]
+# the engine can be told how much time there was between the keys; older ones, which are examined for comparison, cannot
+default = ["haste"]
+haste = []
+
+[dependencies]
+fast-alloc = { path = "../../crates/fast-alloc" }
+rime-config = { path = "../../crates/rime-config" }
+rime-core = { path = "../../crates/rime-core" }
+rime-dict = { path = "../../crates/rime-dict" }
+rime-levers = { path = "../../crates/rime-levers" }
+rime-userdb-io = { path = "../../crates/rime-userdb-io" }
+word-choice = { path = "../../crates/word-choice" }
