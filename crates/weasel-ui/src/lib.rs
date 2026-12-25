@@ -17,6 +17,7 @@ mod font;
 mod geom;
 mod glyphs;
 mod icon;
+pub mod kit;
 mod layout;
 #[doc(hidden)]
 pub mod offscreen;

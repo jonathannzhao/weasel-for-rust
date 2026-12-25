@@ -26,7 +26,7 @@ use std::time::Instant;
 use word_choice::Repair;
 
 mod smart;
-pub use smart::{Chooser, Tolerance, Weighing};
+pub use smart::{Chooser, Reason, Tally, Tolerance, Weighing};
 use smart::{Group, Smart, SmartTranslation, Spoken};
 
 const MAX_CORRECTIONS: usize = 4;
@@ -141,7 +141,10 @@ impl ScriptTranslator {
             let o = &self.shared.options;
             let rules = strings(t.schema.config.get_list(&t.path("canonicalize")));
             let canonicalizer = Projection::load(rules.iter().map(|s| s.as_str())).ok();
-            ScriptLookup::new(
+            // the chooser has a way of its own to find out which keys were meant
+            let corrects = self.shared.enable_correction && self.chooser.is_none();
+            let make = if corrects { ScriptLookup::correcting } else { ScriptLookup::new };
+            make(
                 dict.clone(),
                 self.shared.memory.user_dict.as_ref(),
                 ScriptOptions {
@@ -500,7 +503,8 @@ impl Search {
                     } else {
                         // before a longer word is predicted, there has to be one exact match
                         let exact = |f: &Found| *u == self.syllabifier.full && !f.is_prediction();
-                        self.index >= 1 || exact(uf) >= exact(sf)
+                        // sic: with corrections two of them, since the second candidate is chosen before the first is counted
+                        self.index > self.shared.enable_correction as usize || exact(uf) >= exact(sf)
                     }
                 }
                 (Some((u, _)), Some((s, _))) => u > s,

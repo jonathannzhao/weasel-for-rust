@@ -207,7 +207,6 @@ pub struct TestEnv {
     pub window: Rc<Window>,
     pub launches: Cell<u32>,
     pub pressed: RefCell<Vec<(u16, bool)>>,
-    pub opened: RefCell<Vec<String>>,
     pub closable: Cell<bool>,
     /// Makes the next injected key press blow up.
     pub panic_on_press: Cell<bool>,
@@ -245,17 +244,8 @@ impl Environment for TestEnv {
         }
         self.pressed.borrow_mut().extend(keys.iter().map(|k| (k.0.0, k.1)));
     }
-    fn open(&self, target: &str) {
-        self.opened.borrow_mut().push(target.into());
-    }
     fn install_dir(&self) -> Option<PathBuf> {
         Some(PathBuf::from(r"X:\install"))
-    }
-    fn user_dir(&self) -> PathBuf {
-        PathBuf::from(r"X:\no such folder")
-    }
-    fn complain(&self, message: &str) {
-        self.opened.borrow_mut().push(message.into());
     }
 }
 

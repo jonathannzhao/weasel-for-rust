@@ -1,4 +1,4 @@
-神经拼音（smart_pinyin）的方案、词库和模型
+AI 拼音（smart_pinyin）的方案、词库和模型
 ==========================================
 
 方案 data\smart_pinyin.schema.yaml

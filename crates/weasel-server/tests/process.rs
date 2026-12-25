@@ -4,6 +4,7 @@
 //! The program itself: WeaselRsServer.exe in a sandbox, its end and its successor.
 mod common;
 use common::*;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use weasel_ipc::*;
@@ -338,24 +339,35 @@ fn an_empty_or_damaged_installation_does_no_harm() {
 /// In a sandbox, icons and programs go into the log.
 #[test]
 fn tray_icon_and_menu_commands() {
-    // like the bundled weasel.yaml: an icon only while files are being rebuilt
-    let site = Site::with("commands", &WEASEL.replace("display_tray_icon: true", "display_tray_icon: false"));
+    // like the bundled weasel.yaml: no icon, and nothing pops up either while files are being rebuilt
+    let quiet = Site::with("quiet", &WEASEL.replace("display_tray_icon: true", "display_tray_icon: false"));
+    let mut server = Process::start(&quiet.place, &[]);
+    let (_t, _) = Typist::connect(&quiet.place.pipe, "notepad.exe");
+    let mut settings = connect(&quiet.place.pipe);
+    settings.send(Request::StartMaintenance).unwrap();
+    settings.send(Request::EndMaintenance).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(server.is_alive() && !quiet.log_text().contains("tray icon"), "{}", quiet.log_text());
+    drop(server);
+
+    let site = Site::new("commands");
     let mut server = Process::start(&site.place, &[]);
     let (mut t, _) = Typist::connect(&site.place.pipe, "notepad.exe");
     let mut settings = connect(&site.place.pipe);
     settings.send(Request::StartMaintenance).unwrap();
-    wait_until("a balloon", || site.log_text().contains("tray icon: balloon (Disabled)"));
+    wait_until("another icon", || site.log_text().contains("tray icon: change (Disabled)"));
     settings.send(Request::EndMaintenance).unwrap();
-    wait_until("the icon goes", || site.log_text().contains("tray icon: remove"));
-    assert_eq!(site.log_text().matches("tray icon: add").count(), 1);
+    assert!(!site.log_text().contains("balloon"));
 
     let answer = t.0.process_key_event(KeyEvent::default()).expect("the server answers");
     assert!(answer.status.is_none(), "a forgotten session");
     let (mut t, _) = Typist::connect(&site.place.pipe, "notepad.exe");
     for (command, expected) in [
         (40002, "WeaselRsDeployer.exe /deploy"),
-        (40010, "WeaselRsDeployer.exe /dict"),
-        (40012, "WeaselRsDeployer.exe /sync"),
+        (40010, "WeaselRsDeployer.exe /show backup"),
+        (40102, "WeaselRsDeployer.exe /show learn"),
+        (40103, "WeaselRsDeployer.exe /show mind"),
+        (40008, "WeaselRsDeployer.exe /show look"),
         (40009, "open https://rime.im/docs/"),
         (40004, "open https://github.com/jonathannzhao/weasel-for-rust/issues"),
         (40007, "explore "),
@@ -377,3 +389,30 @@ fn tray_icon_and_menu_commands() {
     assert!(server.wait().success());
 }
 
+
+/// Something that goes wrong inside is caught and typing goes on. That needs a program which was built for it (`panic = "unwind"`), so
+/// it has to be tried with the one that gets installed: `cargo test --profile dist -p weasel-server --test process damaged`. Here the
+/// library that reads the dictionaries of OpenCC gives up with a panic.
+#[test]
+fn a_damaged_file_does_not_end_the_server() {
+    let good = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/shared19/opencc/TSCharacters.ocd2");
+    let Ok(mut damaged) = std::fs::read(&good) else { return println!("no {}, skipped", good.display()) };
+    damaged[1126..1134].fill(0xff);
+    let site = Site::new("damaged");
+    let shared = &site.place.dirs.shared;
+    std::fs::create_dir_all(shared.join("opencc")).unwrap();
+    std::fs::write(shared.join("opencc/d.ocd2"), damaged).unwrap();
+    std::fs::write(shared.join("opencc/d.json"), r#"{"conversion_chain":[{"dict":{"type":"ocd2","file":"d.ocd2"}}]}"#).unwrap();
+    let schema = std::fs::read_to_string(shared.join("tiny.schema.yaml")).unwrap();
+    let schema = schema.replace("switches:\n", "switches:\n  - {name: damaged, reset: 1, states: [off, on]}\n");
+    let schema = schema.replace("engine:\n", "engine:\n  filters: [simplifier]\n");
+    std::fs::write(shared.join("tiny.schema.yaml"), schema + "\nsimplifier: {opencc_config: d.json, option_name: damaged}\n").unwrap();
+    site.deploy_anew();
+
+    let mut server = Process::start(&site.place, &[]);
+    let (mut t, _) = Typist::connect(&site.place.pipe, "notepad.exe");
+    type_some(&mut t);
+    type_some(&mut t);
+    assert!(server.is_alive());
+    assert!(site.log_text().contains("damaged OpenCC dictionary"), "nothing went wrong, so nothing was tried:\n{}", site.log_text());
+}

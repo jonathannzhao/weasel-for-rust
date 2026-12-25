@@ -9,7 +9,10 @@ set -u
 n=${1:-2200}; shift; [ $# -gt 0 ] || set -- "now="
 export CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu
 R=${MODELS:-$PWD/models}; M=vimeml-int8-2.ime; W=$PWD/work/exam; B=${BANK:-$R/exam/public.tsv}; mkdir -p "$W/out"
+# questions with English words: not with a list of words that was counted in them
+case $B in *mixed.public.tsv) [ ! -d "$R-even" ] || R=$R-even;; esac
 cargo build --release -q -p typing-exam 2>&1 | grep -E "^error" -A12
+[ "${PIPESTATUS[0]}" = 0 ] || exit 1
 k=${KIND:-mixed}
 for x in "$@"; do label=${x%%=*}; patch=${x#*=}; f=${label#engine:}
   P=$CARGO_TARGET_DIR/$CARGO_BUILD_TARGET/release/typing-exam; [ $f = $label ] || P=$CARGO_TARGET_DIR/engine-$f/$CARGO_BUILD_TARGET/release/typing-exam

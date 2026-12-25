@@ -7,6 +7,7 @@ use crate::habits::{Habits, Place};
 use crate::hash::TextHash;
 use crate::pieces::{Pieces, Reading};
 use crate::{LanguageModel, State};
+use smallvec::SmallVec;
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,6 +32,20 @@ impl Edges {
     pub fn add_position(&mut self, edges: impl Iterator<Item = Edge>) {
         self.starts.push(self.list.len() as u32);
         self.list.extend(edges);
+    }
+    /// Up to which position, `most` at the furthest, nothing is different in another input.
+    fn same(&self, other: &Edges, mut most: usize) -> usize {
+        let mut p = 0;
+        while p < most {
+            let of = |e: &Edges| e.from(p).iter().filter(|e| e.end as usize <= most).copied().collect::<SmallVec<[Edge; 32]>>();
+            let (a, b) = (of(self), of(other));
+            match (0..a.len().max(b.len())).find(|&i| a.get(i) != b.get(i)) {
+                // those before it have to be looked at again, but only for what leads less far
+                Some(i) => most = [a.get(i), b.get(i)].into_iter().flatten().map(|e| e.end as usize - 1).min().unwrap_or(0),
+                None => p += 1,
+            }
+        }
+        most
     }
     /// Can these syllables be read between two positions?
     fn lead(&self, from: u32, code: &[u32], to: u32) -> bool {
@@ -92,10 +107,37 @@ pub(crate) struct Hyp {
 #[derive(Clone, Copy, Debug)]
 struct Candidate {
     score: f32,
-    hash: TextHash,
     parent: u32,
     token: u32,
     node: u32,
+}
+/// What has arrived at a position that is still to come.
+#[derive(Default)]
+struct Pending {
+    list: Vec<Candidate>,
+    /// So many better ones are there that those with a lower score do not matter.
+    bar: f32,
+}
+impl Pending {
+    fn clear(&mut self) {
+        self.list.clear();
+        self.bar = f32::NEG_INFINITY;
+    }
+}
+/// The last search, whether it came to an end or not. Most of the next one is the same: a letter more changes nothing in what
+/// was found for the letters before it, except where the last syllable is read in another way.
+#[derive(Clone, Default)]
+struct Made {
+    edges: Edges,
+    place: Place,
+    learned: usize,
+    width: usize,
+    gap: f32,
+    total: usize,
+    /// The model has read all that was wanted before this position; 0: nothing can be used again.
+    until: usize,
+    /// How often the model had been cleared: some of the states may be gone since then.
+    cleared: usize,
 }
 
 /// Tokens that begin with the end of the context (\"没关\" + \"系\"), by the reading of what follows it.
@@ -124,7 +166,9 @@ pub struct Beam {
     hyps: Vec<Hyp>,
     /// For each position, its part of `hyps`.
     cells: Vec<(u32, u32)>,
-    pending: Vec<Vec<Candidate>>,
+    pending: Vec<Pending>,
+    /// What the hypotheses were made for, to go on with them.
+    made: Made,
     /// The beginning of the best text of the last search.
     settled: Vec<Hyp>,
     fresh: Vec<(State, u32)>,
@@ -134,12 +178,30 @@ pub struct Beam {
     pub tokens: usize,
 }
 
+/// A search that was made in advance, to go on with it when it is wanted.
+#[derive(Clone)]
+pub struct Held {
+    hyps: Vec<Hyp>,
+    cells: Vec<(u32, u32)>,
+    made: Made,
+    settled: Vec<Hyp>,
+}
+
 impl Beam {
+    /// Puts a copy of the last search aside.
+    pub fn hold(&self) -> Held {
+        Held { hyps: self.hyps.clone(), cells: self.cells.clone(), made: self.made.clone(), settled: self.settled.clone() }
+    }
+    /// Takes it up again. The next search finds out itself how much of it is still true: after another context, nothing.
+    pub fn take_up(&mut self, held: Held) {
+        (self.hyps, self.cells, self.made, self.settled) = (held.hyps, held.cells, held.made, held.settled);
+    }
     /// To be called after the context has changed: a word may join the end of it.
     pub fn set_context(&mut self, model: &dyn LanguageModel, pieces: &Pieces) {
         self.joints.clear();
         self.cells.clear();
         self.settled.clear();
+        self.made.until = 0;
         if self.hashes.is_empty() {
             let n = model.num_tokens() as u32;
             self.hashes = (0..n).map(|t| TextHash::of(model.piece(t))).collect();
@@ -181,31 +243,31 @@ impl Beam {
         total: usize,
         limits: Limits,
     ) -> bool {
-        self.hyps.clear();
-        self.cells.clear();
         self.runs = 0;
         self.tokens = 0;
-        self.pending.iter_mut().for_each(|p| p.clear());
-        self.pending.resize_with(self.pending.len().max(total + 1), Vec::new);
-        let root = Hyp {
-            score: 0.0,
-            state: Some(model.context_state()),
-            hash: TextHash::default(),
-            parent: NONE,
-            token: NONE,
-            node: Pieces::ROOT,
-            joins: 0,
-            end: 0,
-            place,
-        };
-        self.hyps.push(root);
-        for (i, j) in self.joints.iter().enumerate() {
-            self.hyps.push(Hyp { score: -j.known, state: Some(j.before), joins: i as u8 + 1, ..root });
+        self.pending.iter_mut().for_each(Pending::clear);
+        while self.pending.len() <= total {
+            self.pending.push(Pending { list: Vec::new(), bar: f32::NEG_INFINITY });
         }
-        self.cells.push((0, self.hyps.len() as u32));
-        let start = self.resume(model, pieces, edges, total);
+        let learned = habits.map_or(0, |h| h.changes());
+        let m = &self.made;
+        let same = if m.until > 0 && m.cleared == model.cleared() && (m.place, m.learned, m.width, m.gap) == (place, learned, limits.width, limits.gap) {
+            edges.same(&m.edges, total.min(m.total).min(m.until))
+        } else {
+            0
+        };
+        let start = if self.cells.get(same).is_some_and(|c| same > 0 && c.0 < c.1) {
+            self.hyps.truncate(self.cells[same].1 as usize);
+            self.cells.truncate(same + 1);
+            0
+        } else {
+            self.begin(model, pieces, place, edges, total)
+        };
+        let known = self.cells.len() - 1;
+        self.made.edges.clone_from(edges);
+        self.made = Made { place, learned, width: limits.width, gap: limits.gap, total, until: total, cleared: model.cleared(), edges: std::mem::take(&mut self.made.edges) };
         for p in start..=total {
-            if p > start {
+            if p > known {
                 self.settle(p, model, habits, limits);
             }
             let (from, to) = self.cells[p];
@@ -214,13 +276,15 @@ impl Beam {
                 continue;
             }
             if !self.read(from..to, model, limits) {
+                self.made.until = self.made.until.min(p);
                 return false;
             }
             // where do the letters lead from here?
             let joints = if p == 0 { std::mem::take(&mut self.joints) } else { Vec::new() };
-            self.walk(model, pieces, edges, p, total, limits, from..to - joints.len() as u32);
+            let limits = Reach { total, known, width: limits.width };
+            self.walk(model, pieces, edges, p, limits, from..to - joints.len() as u32);
             for (i, j) in (1..).zip(&joints) {
-                self.walk(model, &j.pieces, edges, p, total, limits, i..i + 1);
+                self.walk(model, &j.pieces, edges, p, limits, i..i + 1);
             }
             if p == 0 {
                 self.joints = joints;
@@ -240,6 +304,28 @@ impl Beam {
             self.settled.reverse();
         }
         true
+    }
+    /// Begins a new search. Returns the position from which it has to go on.
+    fn begin(&mut self, model: &dyn LanguageModel, pieces: &Pieces, place: Place, edges: &Edges, total: usize) -> usize {
+        self.hyps.clear();
+        self.cells.clear();
+        let root = Hyp {
+            score: 0.0,
+            state: Some(model.context_state()),
+            hash: TextHash::default(),
+            parent: NONE,
+            token: NONE,
+            node: Pieces::ROOT,
+            joins: 0,
+            end: 0,
+            place,
+        };
+        self.hyps.push(root);
+        for (i, j) in self.joints.iter().enumerate() {
+            self.hyps.push(Hyp { score: -j.known, state: Some(j.before), joins: i as u8 + 1, ..root });
+        }
+        self.cells.push((0, self.hyps.len() as u32));
+        self.resume(model, pieces, edges, total)
     }
     /// Begins a search where the last one has settled the matter, if the input still begins that way.
     /// Returns the position.
@@ -274,9 +360,10 @@ impl Beam {
         self.cells.push((last, last + 1));
         start
     }
-    /// The states that the last search has used.
+    /// The states of the last search that are needed to go on.
     pub fn states(&self) -> impl Iterator<Item = State> + '_ {
-        self.hyps.iter().filter_map(|h| h.state)
+        let end = self.hyps.last().map_or(0, |h| h.end);
+        self.hyps.iter().filter(move |h| h.end + RECENT as u32 >= end).filter_map(|h| h.state)
     }
     /// Gets ready for more letters after the input of the last search.
     pub fn prepare(&mut self, model: &mut dyn LanguageModel) {
@@ -302,7 +389,11 @@ impl Beam {
         if self.fresh.is_empty() {
             return true;
         }
+        let all = self.fresh.len();
         self.fresh.truncate(limits.deadline.map_or(usize::MAX, |d| model.fits(d)));
+        if self.fresh.len() < all {
+            self.made.until = self.made.until.min(self.hyps[hyps.start as usize].end as usize);
+        }
         if self.fresh.is_empty() || self.runs >= limits.runs {
             return false;
         }
@@ -330,9 +421,11 @@ impl Beam {
     }
     /// Lets the model forget everything except what the search needs from the hypothesis `now` on.
     fn make_room(&mut self, now: u32, others: &[State], model: &mut dyn LanguageModel) {
+        // what is dropped now cannot be gone on with the next time
+        self.made.until = 0;
         let at = self.hyps[now as usize].end;
         let mut needed = vec![false; self.hyps.len()];
-        for c in self.pending.iter().skip(at as usize + 1).flatten() {
+        for c in self.pending.iter().skip(at as usize + 1).flat_map(|p| &p.list) {
             needed[c.parent as usize] = true;
         }
         for i in 0..self.hyps.len() {
@@ -345,18 +438,16 @@ impl Beam {
         for (h, _) in self.hyps.iter_mut().zip(&needed).filter(|(_, needed)| !**needed) {
             h.state = None;
         }
-        let used: Vec<State> = self.states().chain(others.iter().copied()).collect();
+        let used: Vec<State> = self.hyps.iter().filter_map(|h| h.state).chain(others.iter().copied()).collect();
         model.make_room(&used);
     }
-    #[expect(clippy::too_many_arguments)]
     fn walk(
         &mut self,
         model: &dyn LanguageModel,
         pieces: &Pieces,
         edges: &Edges,
         start: usize,
-        total: usize,
-        limits: Limits,
+        reach: Reach,
         parents: std::ops::Range<u32>,
     ) {
         let mut stack = vec![(start as u32, Pieces::ROOT, 0.0f32)];
@@ -365,15 +456,16 @@ impl Beam {
                 let Some(child) = pieces.child(node, e.syllable) else { continue };
                 let penalty = penalty + e.penalty;
                 let readings = pieces.readings(child);
-                if !readings.is_empty() {
+                // what leads less far has arrived there in an earlier search
+                if !readings.is_empty() && e.end as usize > reach.known {
                     let to = &mut self.pending[e.end as usize];
                     for i in parents.clone() {
                         let h = &self.hyps[i as usize];
                         let Some(state) = h.state else { continue };
-                        add(to, h, i, model.log_probs(state), readings, penalty, child, limits);
+                        to.add(h, i, model.log_probs(state), readings, penalty, child, reach.width);
                     }
                 }
-                if (e.end as usize) < total && !pieces.is_leaf(child) {
+                if (e.end as usize) < reach.total && !pieces.is_leaf(child) {
                     stack.push((e.end, child, penalty));
                 }
             }
@@ -381,16 +473,10 @@ impl Beam {
     }
     /// Chooses among what has arrived at a position.
     fn settle(&mut self, p: usize, model: &dyn LanguageModel, habits: Option<&Habits>, limits: Limits) {
-        let mut list = std::mem::take(&mut self.pending[p]);
+        let mut list = std::mem::take(&mut self.pending[p].list);
         let from = self.hyps.len() as u32;
-        for c in &mut list {
-            let text = self.hashes[c.token as usize];
-            // of a token that joins the context only the rest is new
-            c.hash = match self.hyps[c.parent as usize].joins {
-                0 => self.hyps[c.parent as usize].hash.then(text),
-                j => TextHash::of(self.rest(model, j, c.token)),
-            };
-            if let Some(h) = habits.filter(|h| !h.is_empty()) {
+        if let Some(h) = habits.filter(|h| !h.is_empty()) {
+            for c in &mut list {
                 c.score += self.bias(&self.hyps, model, h, c.token, c.parent);
             }
         }
@@ -400,16 +486,21 @@ impl Beam {
             if self.hyps.len() - from as usize >= limits.width || c.score < best - limits.gap {
                 break;
             }
-            if self.hyps[from as usize..].iter().any(|h| h.hash == c.hash) {
+            let parent = self.hyps[c.parent as usize];
+            // of a token that joins the context only the rest is new
+            let hash = match parent.joins {
+                0 => parent.hash.then(self.hashes[c.token as usize]),
+                j => TextHash::of(self.rest(model, j, c.token)),
+            };
+            if self.hyps[from as usize..].iter().any(|h| h.hash == hash) {
                 continue;
             }
-            let parent = self.hyps[c.parent as usize];
             let place = parent.place.then(self.rest(model, parent.joins, c.token));
-            self.hyps.push(Hyp { score: c.score, state: None, hash: c.hash, parent: c.parent, token: c.token, node: c.node, joins: 0, end: p as u32, place });
+            self.hyps.push(Hyp { score: c.score, state: None, hash, parent: c.parent, token: c.token, node: c.node, joins: 0, end: p as u32, place });
         }
         self.cells.push((from, self.hyps.len() as u32));
         list.clear();
-        self.pending[p] = list;
+        self.pending[p].list = list;
     }
     /// The text of a token without what the context has of it.
     pub(crate) fn rest<'m>(&self, model: &'m dyn LanguageModel, joins: u8, token: u32) -> &'m str {
@@ -458,16 +549,29 @@ impl Beam {
     }
 }
 
-/// Adds what `h` can go on with, and drops the worst ones now and then.
-#[expect(clippy::too_many_arguments)]
-fn add(to: &mut Vec<Candidate>, h: &Hyp, i: u32, row: &[f32], readings: &[Reading], penalty: f32, node: u32, limits: Limits) {
-    let room = limits.width * 8;
-    for r in readings {
-        let score = h.score + row[r.token as usize] + r.share + penalty;
-        to.push(Candidate { score, hash: TextHash::default(), parent: i, token: r.token, node });
-    }
-    if to.len() > 2 * room {
-        to.select_nth_unstable_by(room, |a, b| b.score.total_cmp(&a.score));
-        to.truncate(room);
+/// How far a search goes, up to where everything is known already, and how many beginnings are followed.
+#[derive(Clone, Copy)]
+struct Reach {
+    total: usize,
+    known: usize,
+    width: usize,
+}
+
+impl Pending {
+    /// Adds what `h` can go on with, and drops the worst ones now and then.
+    #[expect(clippy::too_many_arguments)]
+    fn add(&mut self, h: &Hyp, i: u32, row: &[f32], readings: &[Reading], penalty: f32, node: u32, width: usize) {
+        let room = width * 8;
+        for r in readings {
+            let score = h.score + row[r.token as usize] + r.share + penalty;
+            if score > self.bar {
+                self.list.push(Candidate { score, parent: i, token: r.token, node });
+            }
+        }
+        if self.list.len() > 4 * room {
+            self.list.select_nth_unstable_by(room, |a, b| b.score.total_cmp(&a.score));
+            self.bar = self.list[room].score;
+            self.list.truncate(room + 1);
+        }
     }
 }

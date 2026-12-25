@@ -123,6 +123,8 @@ struct Shared {
     source: Source,
     spellings: Rc<Spellings>,
     options: Rc<ScriptOptions>,
+    /// See `ScriptLookup::correcting`.
+    corrects: bool,
     /// Replaced by a new one when it gets too big.
     automaton: RefCell<Rc<RefCell<Automaton>>>,
     /// Greatest weight of a system word that so many letters can stand for.
@@ -211,7 +213,7 @@ pub struct SentenceFound {
 }
 
 impl Shared {
-    fn new(dict: Rc<Dictionary>, user: Option<&UserDictionary>, options: ScriptOptions) -> Shared {
+    fn new(dict: Rc<Dictionary>, user: Option<&UserDictionary>, options: ScriptOptions, corrects: bool) -> Shared {
         let source = Source { user: user.and_then(|u| Some((u.db.clone(), u.index.clone()?))), exclude: options.exclude.clone(), dict };
         let spellings = Rc::new(Spellings::new(source.dict.prism.clone(), source.dict.primary().num_syllables()));
         // a word cannot stand for more letters than its longest spelling has
@@ -251,6 +253,7 @@ impl Shared {
             source,
             spellings,
             options: Rc::new(options),
+            corrects,
             automaton: RefCell::new(Rc::new(RefCell::new(automaton))),
             system_bound: bound,
             commits,
@@ -262,13 +265,17 @@ impl Shared {
 
 impl ScriptLookup {
     pub fn new(dict: Rc<Dictionary>, user: Option<&UserDictionary>, options: ScriptOptions) -> ScriptLookup {
-        Self::with(Rc::new(Shared::new(dict, user, options)))
+        Self::with(Rc::new(Shared::new(dict, user, options, false)))
+    }
+    /// One that also finds what was meant if keys beside the right ones were hit: see `corrector`.
+    pub fn correcting(dict: Rc<Dictionary>, user: Option<&UserDictionary>, options: ScriptOptions) -> ScriptLookup {
+        Self::with(Rc::new(Shared::new(dict, user, options, true)))
     }
     fn with(shared: Rc<Shared>) -> ScriptLookup {
         let automaton = shared.automaton.borrow().clone();
         ScriptLookup {
             automaton,
-            graph: Graph::new(shared.spellings.clone(), shared.options.clone()),
+            graph: Graph::new(shared.spellings.clone(), shared.options.clone(), shared.corrects),
             stores: Default::default(),
             use_user: true,
             version: u64::MAX,

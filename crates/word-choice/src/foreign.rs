@@ -230,6 +230,14 @@ impl Foreign {
         let known = 0.5 * mass + 0.5 * row[w.first as usize].exp() / begin.max(1e-9);
         self.share((w.count, w.own)).max(1e-12).ln() + known.max(1e-30).ln()
     }
+    /// The greatest `score` can be, whatever the row: the mass is at most 1 and so is the probability of the first piece,
+    /// of which `score` takes half. A hair is added for rounding. So a row need not be read if even this is too little.
+    pub(crate) fn reaches(&self, word: u32) -> f32 {
+        let w = &self.list[word as usize];
+        let begin = self.share(self.begins.get(&w.first).copied().unwrap_or_default()).max(1e-9);
+        let known = 0.5 * (1.0 + 1.0 / begin) * 1.000_001;
+        self.share((w.count, w.own)).max(1e-12).ln() + known.max(1e-30).ln()
+    }
     /// Learns the words of a text of the user, once. They are not written to the file with his words.
     pub fn read(&mut self, model: &dyn LanguageModel, text: &str) {
         let mut found: HashMap<&str, f32> = HashMap::new();

@@ -8,9 +8,10 @@
 //! waiting for the engine's answer to a key at that moment.
 //!
 //! Port of the window half of `WeaselServerImpl.cpp` and of `WeaselServerApp.cpp`.
+use crate::leftovers::{self, Watch};
 use crate::log::Log;
 use crate::place::Place;
-use crate::server::{Desk, Server, Tip, TrayState, command};
+use crate::server::{Desk, MenuState, Server, Tip, TrayState, command};
 use crate::tray::{self, Tray};
 use std::cell::{Cell, RefCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -21,7 +22,6 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use weasel_ipc::Rect;
 use weasel_ipc::server::Remote;
-use weasel_style::Label;
 use weasel_ui::Ui;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -30,6 +30,8 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 const WM_ORDERS: u32 = WM_APP + 1;
 const WM_TRAY: u32 = WM_APP + 2;
+/// A menu of an earlier version has been closed.
+const WM_LEFTOVER: u32 = WM_APP + 77;
 /// How long Windows' shutdown may be held up to save the user's dictionaries.
 const SAVE_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -39,6 +41,7 @@ enum Order {
     MoveTip(Rect),
     Tray(TrayState),
     Command(u32),
+    Menu(MenuState),
 }
 
 /// The engine thread's end of the line. Sending never waits.
@@ -79,6 +82,9 @@ impl Desk for Line {
     fn command(&mut self, id: u32) {
         self.send(Order::Command(id));
     }
+    fn menu(&mut self, state: MenuState) {
+        self.send(Order::Menu(state));
+    }
 }
 
 /// Filled in when the engine thread starts to serve.
@@ -95,6 +101,8 @@ pub struct Window {
     tray: OnceLock<Tray>,
     dark: Cell<bool>,
     taskbar_created: u32,
+    in_menu: Cell<bool>,
+    leftovers: Cell<Option<Watch>>,
 }
 
 fn to_win32(r: Rect) -> RECT {
@@ -114,6 +122,8 @@ impl Window {
             tray: OnceLock::new(),
             dark: Cell::new(place.is_dark_mode()),
             taskbar_created: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) },
+            in_menu: Cell::new(false),
+            leftovers: Cell::new(None),
             place,
             log,
         });
@@ -157,6 +167,9 @@ impl Window {
         }
         // from here on messages find their way to the object, which stays where it is
         unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, &raw const *window as isize) };
+        if !window.place.sandbox && leftovers::may_be_there(&window.place.program_dir) {
+            window.leftovers.set(Watch::new(hwnd, WM_LEFTOVER));
+        }
         Some(window)
     }
 
@@ -180,6 +193,7 @@ impl Window {
     }
 
     pub fn destroy(&self) {
+        self.leftovers.set(None);
         if let Some(t) = self.tray.get() {
             t.remove();
         }
@@ -203,10 +217,13 @@ impl Window {
                 }
             }
             WM_TRAY => {
-                if let Some(id) = self.tray.get().and_then(|t| t.clicked(w, l, &self.place)) {
-                    self.command(id);
+                match self.tray.get().and_then(|t| t.clicked(w, l)) {
+                    Some(command::MENU) => self.menu_at_mouse(),
+                    Some(id) => self.command(id),
+                    None => {}
                 }
             }
+            WM_LEFTOVER => self.menu_at_mouse(),
             WM_COMMAND => self.command(w.0 as u32 & 0xffff),
             WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
                 let dark = self.place.is_dark_mode();
@@ -231,6 +248,16 @@ impl Window {
         Some(LRESULT(0))
     }
 
+    fn menu_at_mouse(&self) {
+        // the engine knows what the switches show
+        let mut p = Default::default();
+        let _ = unsafe { GetCursorPos(&mut p) };
+        match self.engine.get() {
+            Some(engine) => engine.post(move |s| s.ask_for_menu(0, (p.x, p.y))),
+            None => self.obey(Order::Menu(MenuState { at: (p.x, p.y), ..Default::default() })),
+        }
+    }
+
     fn obey(&self, order: Order) {
         match order {
             Order::ShowTip(tip) => {
@@ -247,12 +274,20 @@ impl Window {
             Order::HideTip => self.tips.borrow_mut().hide(),
             Order::MoveTip(rc) => self.tips.borrow_mut().update_input_position(to_win32(rc)),
             Order::Tray(state) => {
-                const MAINTENANCE: Label = Label::new("维护中", "維護中", "Under maintenance");
                 if let Some(t) = self.tray.get() {
-                    t.refresh(&state, MAINTENANCE.get(self.place.lang));
+                    t.refresh(&state);
                 }
             }
             Order::Command(id) => self.command(id),
+            // the menu handles messages itself while it is open, and those bring further orders
+            Order::Menu(state) => {
+                if !self.in_menu.replace(true) {
+                    if let Some(id) = crate::menu::show(&self.place, state) {
+                        self.command(id);
+                    }
+                    self.in_menu.set(false);
+                }
+            }
         }
     }
 
@@ -273,13 +308,15 @@ impl Window {
     fn command(&self, id: u32) {
         let p = &self.place;
         let deployer = |args: &str| self.start(&p.deployer(), args);
+        let page = |name: &str| self.start(&p.deployer(), &format!("/show {name}"));
         match id {
             command::QUIT => unsafe { PostQuitMessage(0) },
             command::DEPLOY => deployer("/deploy"),
-            command::SETTINGS => deployer(""),
-            command::DICT_MANAGEMENT => deployer("/dict"),
-            command::LEARN_TEXTS => deployer("/learn"),
-            command::SYNC => deployer("/sync"),
+            command::SETTINGS => page("look"),
+            // the menu of a program that was opened before the last update still has these
+            command::DICT_MANAGEMENT | command::SYNC => page("backup"),
+            command::LEARN_TEXTS => page("learn"),
+            command::MIND => page("mind"),
             command::WIKI => self.open("https://rime.im/docs/"),
             command::HOMEPAGE => self.open("https://rime.im/"),
             command::FORUM => self.open("https://github.com/jonathannzhao/weasel-for-rust/issues"),
@@ -305,17 +342,32 @@ impl Window {
                     Err(e) => self.log.write(&format!("cannot write down the typing errors: {e}")),
                 }
             }
-            command::ENABLE_ASCII | command::DISABLE_ASCII => {
+            command::ENABLE_ASCII | command::DISABLE_ASCII => self.set("ascii_mode", id == command::ENABLE_ASCII),
+            command::FULL_SHAPE | command::HALF_SHAPE => self.set("full_shape", id == command::FULL_SHAPE),
+            command::TRADITIONAL | command::SIMPLIFIED => {
                 if let Some(engine) = self.engine.get() {
-                    engine.post(move |s| s.set_option(0, "ascii_mode", id == command::ENABLE_ASCII));
+                    engine.post(move |s| s.set_script(id == command::TRADITIONAL));
+                }
+            }
+            command::RESTART => {
+                // the new one asks this one to go
+                if let Ok(program) = std::env::current_exe() {
+                    self.start(&program, "");
                 }
             }
             _ => {}
         }
     }
 
+    fn set(&self, option: &'static str, on: bool) {
+        if let Some(engine) = self.engine.get() {
+            engine.post(move |s| s.set_option(0, option, on));
+        }
+    }
+    /// Never hidden: what a program is told here is what its first window does. The settings were invisible for a day because of
+    /// that, and as only one of them may run, nothing in the menu did anything any more.
     fn start(&self, program: &Path, args: &str) {
-        self.shell(None, &program.to_string_lossy(), args, SW_HIDE);
+        self.shell(None, &program.to_string_lossy(), args, SW_SHOWNORMAL);
     }
     fn open(&self, target: &str) {
         self.shell(Some("open"), target, "", SW_SHOWNORMAL);

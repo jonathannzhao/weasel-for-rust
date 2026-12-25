@@ -33,25 +33,8 @@ pub const SERVER_EXE: &str = "WeaselRsServer.exe";
 /// Menu commands, numbered as in the original's `resource.h`. The ones the text service does
 /// not handle itself travel to the server as `Request::TrayCommand`.
 pub mod menu {
-    pub const QUIT: u32 = 40001;
-    pub const DEPLOY: u32 = 40002;
-    pub const CHECK_UPDATE: u32 = 40003;
-    pub const FORUM: u32 = 40004;
-    pub const HOMEPAGE: u32 = 40005;
-    pub const INSTALL_DIR: u32 = 40006;
-    pub const USER_CONFIG: u32 = 40007;
-    pub const SETTINGS: u32 = 40008;
-    pub const WIKI: u32 = 40009;
-    pub const DICT_MANAGEMENT: u32 = 40010;
-    pub const SYNC: u32 = 40012;
     pub const ENABLE_ASCII: u32 = 40013;
     pub const DISABLE_ASCII: u32 = 40014;
-    pub const RERUN_SERVICE: u32 = 40015;
-    pub const LOG_DIR: u32 = 40016;
-    /// Not in the original: what the user has typed wrong.
-    pub const TYPING_ERRORS: u32 = 40101;
-    /// Nor is this: texts of the user to learn from.
-    pub const LEARN_TEXTS: u32 = 40102;
 }
 
 /// "{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}", the form the registry uses.

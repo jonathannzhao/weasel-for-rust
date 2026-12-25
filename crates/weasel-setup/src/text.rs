@@ -14,15 +14,8 @@ macro_rules! texts {
 }
 
 texts! {
-    CAPTION: "【Rust 小狼毫】安装选项", "【Rust 小狼毫】安裝選項", "Weasel for Rust - Setup Options";
-    LANGUAGE: "输入语言", "輸入語言", "Input Language";
-    USER_FOLDER: "用户文件夹", "用戶資料夾", "User Folder";
-    DEFAULT_LOCATION: "使用默认位置", "使用默認位置", "Default Location";
-    CUSTOM_LOCATION: "我来指定位置", "我來指定位置", "Specify Location";
-    SELECT: "选择", "選擇", "Select";
-    REMOVE: "删除", "刪除", "Delete";
     INSTALL: "安装", "安裝", "Install";
-    MODIFY: "修改文件夹", "修改資料夾", "Modify Folder";
+    DONE_BUTTON: "完成", "完成", "Done";
 
     INSTALL_FAILED: "安装失败", "安裝失敗", "Install Failed";
     INSTALLED: "安装完成", "安裝完成", "Setup";

@@ -1,0 +1,44 @@
+[package]
+name = "doc-text"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+description = "The words of a document, whatever program has written it: plain text, Word, PDF, LaTeX, web pages, books"
+
+[dependencies]
+rayon = "1.12"
+# PDF: object and stream syntax, encryption, xref repair (hayro-syntax), and
+# content streams, fonts, CMaps and Type 3 glyphs (hayro-interpret). Both are
+# pure Rust under MIT OR Apache-2.0.
+# embed-fonts is needed even for text: a font that is not embedded (an old
+# Chinese book naming STSong-Light, a LaTeX file naming Helvetica) has no
+# program to read its encoding from, and the substitute is the fallback.
+hayro-interpret = "0.10.0"
+# The unit of the glyph transform, so that a font size in points can be read
+# back from it.
+hayro-font = "0.6.0"
+# Folding Kangxi radicals, compatibility ideographs and ligatures only; the
+# rest of Unicode normalisation is not wanted because Chinese punctuation is
+# ordinary text.
+unicode-normalization = "0.1"
+# Charset detection and decoding: every legacy Chinese, Japanese and Windows
+# code page we must read comes from the WHATWG tables. Apache-2.0 OR MIT.
+encoding_rs = "0.8"
+chardetng = "1.0"
+# Pull XML parsing; no DOM, so a 100 MB document.xml costs nothing extra. MIT.
+quick-xml = { version = "0.43", default-features = false }
+# OOXML, ODF and EPUB containers: our own bounded reader; deflate for the members. MIT.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# The old Word/PowerPoint containers are OLE compound files. MIT.
+cfb = "0.17"
+# xlsx/xlsm/xls/et/ods are read directly in formats/sheets.rs.
+# Pure-Rust CHM reader with LZX. MIT.
+libchm = "0.3"
+# JSON values for .json and .ipynb. MIT OR Apache-2.0.
+serde_json = { version = "1", default-features = false, features = ["std"] }
+# Finding the next '<' or newline is what these readers do all day. MIT/Unlicense.
+memchr = "2"
+
+[dev-dependencies]
+# The tests write the zip files they read; the library does not use this crate.
+zip = { version = "9", default-features = false, features = ["deflate"] }

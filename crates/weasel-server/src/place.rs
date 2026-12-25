@@ -66,10 +66,7 @@ impl Place {
     /// Everything inside `root`: `root\data`, `root\user`, `root\log`, and names of its own.
     pub fn sandbox(root: &Path) -> Place {
         let root = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
-        // FNV-1a, so that every folder gets its own names
-        let id = root.to_string_lossy().to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
-            (h ^ b as u64).wrapping_mul(0x100_0000_01b3)
-        });
+        let id = weasel_ipc::sandbox_id(&root);
         Place {
             dirs: data_dirs(&root, root.join("user")),
             log_dir: root.join("log"),

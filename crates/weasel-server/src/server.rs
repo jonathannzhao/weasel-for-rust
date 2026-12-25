@@ -9,6 +9,7 @@
 //! object (`m_ui->style()`, `m_ui->status()`); here they are the fields `style` and `status`.
 use crate::answer::{self, utf16};
 use crate::log::Log;
+use crate::days::Days;
 use crate::maintenance::Maintenance;
 use crate::place::Place;
 use rime_core::engine::Engine;
@@ -48,6 +49,15 @@ pub mod command {
     pub const TYPING_ERRORS: u32 = 40101;
     /// Nor is this: texts of the user to learn from.
     pub const LEARN_TEXTS: u32 = 40102;
+    /// What the network does.
+    pub const MIND: u32 = 40103;
+    pub const FULL_SHAPE: u32 = 40104;
+    pub const HALF_SHAPE: u32 = 40105;
+    pub const TRADITIONAL: u32 = 40106;
+    pub const SIMPLIFIED: u32 = 40107;
+    pub const RESTART: u32 = 40108;
+    /// Opens the menu itself.
+    pub const MENU: u32 = 40109;
 }
 
 /// Sessions nobody has asked for that long are given up, like `Session::kLifeSpan` in librime.
@@ -76,6 +86,15 @@ pub struct TrayState {
     pub ascii_icon: WString,
 }
 
+/// Where the menu is wanted, and what its switches show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MenuState {
+    pub at: (i32, i32),
+    pub ascii_mode: bool,
+    pub full_shape: bool,
+    pub traditional: bool,
+}
+
 /// The thread with the windows. No call may wait for it.
 pub trait Desk {
     fn show_tip(&mut self, tip: Tip);
@@ -85,6 +104,8 @@ pub trait Desk {
     fn set_tray(&mut self, state: TrayState);
     /// A menu command that is not about the engine.
     fn command(&mut self, id: u32);
+    /// Shows our menu next to this point of the screen.
+    fn menu(&mut self, _state: MenuState) {}
 }
 
 /// One text service instance in some program.
@@ -172,6 +193,12 @@ pub struct Server {
     tray: Option<TrayState>,
     /// `style` has changed since `tray` was computed.
     style_is_new: bool,
+    /// How many keys there have been, and how many microseconds they have taken.
+    pub(crate) keys: (u64, u64),
+    /// How much was typed on each day.
+    pub(crate) days: Days,
+    /// The mark of the network is shown beside words that it has brought to the first place.
+    pub(crate) mark: bool,
 }
 
 impl Server {
@@ -211,6 +238,9 @@ impl Server {
             position: None,
             tray: None,
             style_is_new: true,
+            keys: (0, 0),
+            days: Days::default(),
+            mark: true,
         }
     }
 
@@ -223,6 +253,7 @@ impl Server {
         }
         // files that are in use cannot be replaced
         self.release();
+        self.days = Days::open(&self.place.dirs.user);
         let note = self.note.clone();
         let mut notify = |kind: &str, value: &str| note.borrow_mut().set(kind, value);
         let run = AssertUnwindSafe(|| self.maintenance.run(&self.place, &self.log, &mut notify));
@@ -246,6 +277,7 @@ impl Server {
             self.global_ascii = global;
         }
         self.tip_time = weasel_style::show_notifications_time(&self.weasel);
+        self.mark = self.weasel.get_bool("show_network").unwrap_or(true);
         self.app_options = weasel_style::load_app_options(&self.weasel);
         self.last_schema_id.clear();
 
@@ -274,11 +306,19 @@ impl Server {
     }
 
     fn release(&mut self) {
+        self.save_days(true);
         self.clients.clear();
         self._warm = None;
         self.looks.clear();
         self.status_schema = std::ptr::null();
         self.env = None;
+    }
+
+    fn save_days(&mut self, now: bool) {
+        let done = if now { self.days.save() } else { self.days.save_sometimes() };
+        if let Err(e) = done {
+            self.log.write(&format!("cannot write down how much was typed: {e}"));
+        }
     }
 
     /// For good: Windows shuts down and saving must not be undone by a program that still types.
@@ -322,6 +362,28 @@ impl Server {
         // and no tray icon until the next session starts. We stay with the look just loaded.
         self.style = self.clients.get(&self.active).map_or_else(|| self.base_style.clone(), |c| c.style.clone());
         self.style_is_new = true;
+    }
+
+    /// The settings program has written another look: takes it over without closing the engine.
+    pub(crate) fn reload_look(&mut self) {
+        let Some(weasel) = rime_config::load_deployed(&self.place.dirs, "weasel") else { return };
+        self.weasel = weasel;
+        self.notifications = Notifications::load(&self.weasel);
+        self.tip_time = weasel_style::show_notifications_time(&self.weasel);
+        self.mark = self.weasel.get_bool("show_network").unwrap_or(true);
+        self.style = UIStyle::default();
+        self.update_color_theme(self.place.is_dark_mode());
+        self.refresh_tray();
+    }
+    pub(crate) fn env(&self) -> Option<&Rc<Env>> {
+        self.env.as_ref()
+    }
+    /// 0: the program that was used last.
+    pub(crate) fn engine_of(&self, id: u32) -> Option<Rc<Engine>> {
+        self.clients.get(&if id == 0 { self.active } else { id }).map(|c| c.engine())
+    }
+    pub(crate) fn show_menu(&mut self, state: MenuState) {
+        self.desk.menu(state);
     }
 
     fn new_session(&self, env: &Rc<Env>) -> Session {
@@ -634,13 +696,24 @@ impl Server {
     fn respond(&mut self, id: u32) -> Response {
         let Some(c) = self.clients.get_mut(&id) else { return Response::default() };
         let mut answer = Response::default();
-        c.session.take_commit_with(|text| answer.commit = Some(utf16(text)));
+        let (days, secret) = (&mut self.days, c.secret);
+        c.session.take_commit_with(|text| {
+            answer.commit = Some(utf16(text));
+            if !secret {
+                days.add(crate::days::today(), text);
+            }
+        });
         let status = Self::status_of(c);
         let ascii_mode = status.ascii_mode;
         let spread = self.global_ascii && c.ascii_mode != ascii_mode;
         c.ascii_mode = ascii_mode;
         let view = c.session.context();
         answer.cinfo = view.menu.as_ref().filter(|m| !m.candidates.is_empty()).map(answer::candidate_info);
+        if self.mark
+            && let (Some(info), Some(env)) = (&mut answer.cinfo, &self.env)
+        {
+            crate::calls::mark_lifted(info, view.menu.as_ref(), env);
+        }
         if status.composing {
             answer.preedit = Some(answer::preedit(&view, answer.cinfo.as_ref(), &c.style));
         }
@@ -837,10 +910,10 @@ impl Server {
                 self.remove_session(id);
                 Response::default()
             }
-            Request::ProcessKeyEvent(k) => self.process_key(id, k, None),
+            Request::ProcessKeyEvent(k) => self.timed(|s| s.process_key(id, k, None)),
             Request::ProcessKeyEventAfter { key, before } => {
                 self.keep_secret(id, before.is_secret());
-                self.process_key(id, key, (!before.is_secret()).then_some(&*before))
+                self.timed(|s| s.process_key(id, key, (!before.is_secret()).then_some(&*before)))
             }
             Request::ShutdownServer => {
                 self.desk.command(command::QUIT);
@@ -881,6 +954,10 @@ impl Server {
             Request::SetOption { name, value } => {
                 self.set_option(id, &name, value);
                 self.state(id)
+            }
+            Request::Call(text) => {
+                let answer = self.call(id, &text);
+                Response { result: answer.is_some() as u32, commit: answer.map(|t| utf16(&t)), ..Default::default() }
             }
         }
     }
@@ -933,7 +1010,10 @@ impl Handler for Server {
     }
 
     fn after_answer(&mut self, conn: ConnId) -> bool {
-        let Some((&id, c)) = self.clients.iter_mut().find(|(_, c)| c.conn == conn && c.unprepared) else { return false };
+        let Some((&id, c)) = self.clients.iter_mut().find(|(_, c)| c.conn == conn && c.unprepared) else {
+            self.save_days(false);
+            return false;
+        };
         match catch_unwind(AssertUnwindSafe(|| c.session.prepare())) {
             Ok(more) => {
                 c.unprepared = more;

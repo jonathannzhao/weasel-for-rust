@@ -7,6 +7,7 @@ pub mod algebra;
 pub mod boost_order;
 pub mod blob;
 pub mod compile;
+pub mod corrector;
 pub mod dictionary;
 pub mod encoder;
 pub mod entry;

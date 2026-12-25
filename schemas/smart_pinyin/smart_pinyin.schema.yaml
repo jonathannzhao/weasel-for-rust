@@ -3,7 +3,7 @@
 
 schema:
   schema_id: smart_pinyin
-  name: 神经拼音
+  name: AI 拼音
   version: "2026-12-24"
   author:
     - 佛振 <chen.sst@gmail.com>

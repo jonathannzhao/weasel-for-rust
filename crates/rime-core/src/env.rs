@@ -232,11 +232,21 @@ impl Env {
                 }
             }
             c.configure(&t.schema.config, &t.path("choice"));
-            // put together when the schema was deployed, see `rime_levers::Learned`
+            // put together when the schema was deployed, see `rime_levers::Learned`. What follows what was counted then
+            // and is only mapped here; counted now if that file is missing or was made for something else.
             if let Some(pack) = t.schema.config.get_string("texts/pack")
                 && let Ok(text) = std::fs::read(self.dirs.staging.join(format!("{pack}.txt")))
             {
-                c.study(&String::from_utf8_lossy(&text));
+                let print = rime_dict::hash::fingerprint(0, &text);
+                let counts = self.dirs.staging.join(format!("{pack}.counts"));
+                let stored = std::fs::File::open(counts)
+                    .ok()
+                    .and_then(|f| unsafe { memmap2::Mmap::map(&f) }.ok())
+                    .is_some_and(|map| c.study_stored(&String::from_utf8_lossy(&text), print, std::sync::Arc::new(map)));
+                if !stored {
+                    self.log(&format!("texts '{pack}': counted now, the counts beside the dictionaries do not fit"));
+                    c.study(&String::from_utf8_lossy(&text));
+                }
             }
             Ok(Rc::new(RefCell::new(c)))
         });

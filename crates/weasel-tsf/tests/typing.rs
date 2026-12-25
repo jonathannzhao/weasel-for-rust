@@ -717,14 +717,18 @@ fn the_mode_button() {
         item.OnClick(TF_LBI_CLK_LEFT, POINT::default(), &RECT::default()).unwrap();
         h.keys("hao ");
         assert_eq!(h.text(), "ab 好");
-        // the menu entries that do not concern the server
-        for id in [40006, 40007, 40009, 40015, 40002] {
-            item.OnMenuSelect(id).unwrap();
-        }
-        let opened = h.env.opened.take();
-        assert_eq!(opened, [r"X:\install", r"Not found: X:\no such folder", "https://rime.im/docs/"]);
-        assert_eq!(h.env.launches.get(), 1);
-        assert!(h.server.shared.requests().contains(&Request::TrayCommand(40002)));
+        // a right click makes the server show the menu, and there is no other one
+        let menus = || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            h.server.shared.requests().iter().filter(|r| **r == Request::Call("menu".into())).count()
+        };
+        item.OnClick(TF_LBI_CLK_RIGHT, POINT::default(), &RECT::default()).unwrap();
+        assert_eq!((menus(), h.env.launches.get()), (1, 0));
+        // it did not work: the server is started if need be and asked again, but not again and again
+        h.server.shared.no_menu.store(true, Relaxed);
+        item.OnClick(TF_LBI_CLK_RIGHT, POINT::default(), &RECT::default()).unwrap();
+        assert_eq!((menus(), h.env.launches.get()), (3, 1));
+        assert!(item.InitMenu(None).is_err() && item.OnMenuSelect(40008).is_err());
     }
 }
 

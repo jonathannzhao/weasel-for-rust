@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: 2026 jonathannzhao
 // SPDX-License-Identifier: GPL-3.0-only
 //! The mode button in the taskbar and its menu. Port of `LanguageBar.cpp`.
-use crate::env::{chosen_language, expand};
+use crate::env::chosen_language;
 use crate::ids::*;
 use crate::service::Service;
 use crate::sta::{Alive, Sta, guard};
 use std::cell::{Cell, RefCell};
 use std::rc::Weak;
-use weasel_ipc::{Request, WString};
+use std::time::{Duration, Instant};
+use weasel_ipc::{Client, Request, WString};
 use windows::Win32::Foundation::*;
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::System::Ole::*;
@@ -123,52 +124,45 @@ impl Service {
         b.get().show_mode(ascii, &chinese_icon, &ascii_icon);
     }
 
-    /// Port of `_HandleLangBarMenuSelect`.
+    /// Asks the server for something that its menu could do as well.
     pub(crate) fn menu_command(&self, id: u32) {
-        match id {
-            menu::RERUN_SERVICE | menu::INSTALL_DIR | menu::USER_CONFIG | menu::LOG_DIR | menu::TYPING_ERRORS | menu::WIKI | menu::FORUM
-                if self.is_secure_mode() => {}
-            menu::RERUN_SERVICE => self.env.launch_server(),
-            menu::INSTALL_DIR => {
-                if let Some(dir) = self.env.install_dir() {
-                    self.env.open(&dir.to_string_lossy());
-                }
-            }
-            menu::USER_CONFIG => {
-                let dir = self.env.user_dir();
-                if dir.exists() {
-                    self.env.open(&dir.to_string_lossy());
-                } else {
-                    self.env.complain(&format!("Not found: {}", dir.display()));
-                }
-            }
-            menu::LOG_DIR => {
-                let dir = expand(LOG_DIR);
-                let _ = std::fs::create_dir_all(&dir);
-                self.env.open(&dir);
-            }
-            menu::WIKI => self.env.open("https://rime.im/docs/"),
-            menu::FORUM => self.env.open("https://github.com/jonathannzhao/weasel-for-rust/issues"),
-            _ => {
-                if let Some(r) = self.ask(Request::TrayCommand(id)) {
-                    self.receive_state(r);
-                }
-            }
+        match self.ask(Request::TrayCommand(id)) {
+            Some(r) => self.receive_state(r),
+            // nobody to ask: next time there is
+            None if !self.is_secure_mode() => self.env.launch_server(),
+            None => {}
         }
     }
 
-    /// Port of `_GetFocusedContextWindow`.
-    fn focused_window(&self) -> Option<HWND> {
-        unsafe {
-            let view = self.focused_document().and_then(|d| d.GetTop().ok()?.GetActiveView().ok());
-            view.and_then(|v| v.GetWnd().ok()).filter(|w| !w.is_invalid()).or_else(|| {
-                let w = GetForegroundWindow();
-                let mine = GetWindowThreadProcessId(w, None) == windows::Win32::System::Threading::GetCurrentThreadId();
-                (mine && !w.is_invalid()).then_some(w)
-            })
+    /// There is one menu, and the server draws it. Nothing here may show another one: this code stays in each program until
+    /// that is closed, whatever newer version has been installed meanwhile (see `leftovers.rs` in weasel-server).
+    fn show_menu(&self) {
+        // what is chosen there may come to the front
+        let _ = unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+        if self.ask(Request::Call(MENU.into())).is_some_and(|r| r.result != 0) {
+            return;
         }
+        // nobody has typed into this program yet, or there is no server
+        let pipe = self.env.pipe_name();
+        self.env.launch_server();
+        // The module is pinned (see `dll.rs`), so the code cannot vanish under the thread.
+        let _ = std::thread::Builder::new().name("weasel-menu".into()).spawn(move || {
+            let began = Instant::now();
+            while began.elapsed() < START {
+                let mut c = Client::with_pipe_name(&pipe);
+                if c.connect(None) {
+                    // once, whatever the answer is: each time opens a menu
+                    let _ = c.send(Request::Call(MENU.into()));
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+        });
     }
 }
+const MENU: &str = "menu";
+/// A server that has not come up by then will not show a menu that somebody still expects.
+const START: Duration = Duration::from_secs(6);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Language {
@@ -188,49 +182,6 @@ pub fn menu_language() -> Language {
             LANG_HANT | LANG_HONGKONG | LANG_MACAU => Language::Traditional,
             _ => Language::English,
         },
-    }
-}
-
-/// The menus of `WeaselTSF.rc`, and two more commands: simplified, traditional, English. Id 0 is a separator.
-const MENU: [(u32, [&str; 3]); 18] = [
-    (menu::SETTINGS, ["输入法设定 (&S)", "輸入法設定 (&S)", "Settings (&S)"]),
-    (menu::DICT_MANAGEMENT, ["用户词典管理 (&D)", "用戶詞典管理 (&D)", "Dictionary manager (&D)"]),
-    (menu::LEARN_TEXTS, ["从文章里学 (&A)", "從文章裏學 (&A)", "Learn from texts (&A)"]),
-    (menu::SYNC, ["用户资料同步 (&N)", "用戶資料同步 (&N)", "User data sync (&N)"]),
-    (0, [""; 3]),
-    (menu::USER_CONFIG, ["用户文件夹 (&C)", "用戶文件夾 (&C)", "User folder (&C)"]),
-    (menu::INSTALL_DIR, ["程序文件夹 (&P)", "程序文件夾 (&P)", "Program folder (&P)"]),
-    (menu::LOG_DIR, ["日志文件夹 (&L)", "日誌文件夾 (&L)", "Log folder (&L)"]),
-    (menu::TYPING_ERRORS, ["打错记录 (&T)", "打錯記錄 (&T)", "Typing errors (&T)"]),
-    (0, [""; 3]),
-    (menu::WIKI, ["帮助文档 (&H)", "幫助文檔 (&H)", "Help (&H)"]),
-    (menu::FORUM, ["参加讨论 (&J)", "參加討論 (&J)", "Forum (&J)"]),
-    (0, [""; 3]),
-    (menu::CHECK_UPDATE, ["检查新版本 (&U)", "檢查新版本 (&U)", "Check for updates (&U)"]),
-    (menu::DEPLOY, ["重新部署 (&R)", "重新部署 (&R)", "Deploy (&R)"]),
-    (0, [""; 3]),
-    (menu::RERUN_SERVICE, ["重启算法服务 (&E)", "重啓算法服務 (&E)", "Restart (&E)"]),
-    (menu::QUIT, ["退出算法服务 (&Q)", "退出算法服務 (&Q)", "Exit (&Q)"]),
-];
-
-fn menu_rows(language: Language) -> impl Iterator<Item = (u32, &'static str)> {
-    MENU.iter().map(move |(id, names)| (*id, names[language as usize]))
-}
-
-/// Shows the menu and waits for the choice.
-unsafe fn track_menu(at: POINT, owner: HWND) -> Option<u32> {
-    unsafe {
-        let popup = CreatePopupMenu().ok()?;
-        for (id, name) in menu_rows(menu_language()) {
-            let _ = match id {
-                0 => AppendMenuW(popup, MF_SEPARATOR, 0, None),
-                _ => AppendMenuW(popup, MF_STRING, id as usize, &HSTRING::from(name)),
-            };
-        }
-        let flags = (TPM_NONOTIFY | TPM_RETURNCMD | TPM_HORPOSANIMATION).0;
-        let chosen = TrackPopupMenuEx(popup, flags, at.x, at.y, owner, None).0 as u32;
-        let _ = DestroyMenu(popup);
-        (chosen != 0).then_some(chosen)
     }
 }
 
@@ -280,7 +231,7 @@ impl ITfLangBarItem_Impl for Button_Impl {
 }
 
 impl ITfLangBarItemButton_Impl for Button_Impl {
-    fn OnClick(&self, click: TfLBIClick, at: &POINT, _: *const RECT) -> Result<()> {
+    fn OnClick(&self, click: TfLBIClick, _: &POINT, _: *const RECT) -> Result<()> {
         self.with(|state| {
             let Some(s) = state.service.upgrade() else { return Ok(()) };
             if click == TF_LBI_CLK_LEFT {
@@ -290,33 +241,18 @@ impl ITfLangBarItemButton_Impl for Button_Impl {
                 self.changed();
             } else if click == TF_LBI_CLK_RIGHT
                 && !s.is_secure_mode()
-                && let Some(owner) = s.focused_window()
-                && let Some(id) = unsafe { track_menu(*at, owner) }
             {
-                s.menu_command(id);
+                s.show_menu();
             }
             Ok(())
         })
     }
-    fn InitMenu(&self, to: Ref<ITfMenu>) -> Result<()> {
-        guard(|| {
-            let to = to.ok()?;
-            // the old floating language bar gets English in the original, whatever the system
-            for (id, name) in menu_rows(Language::English) {
-                let flags = if id == 0 { TF_LBMENUF_SEPARATOR } else { 0 };
-                let name: Vec<u16> = name.encode_utf16().collect();
-                unsafe { to.AddMenuItem(id, flags, Default::default(), Default::default(), &name, std::ptr::null_mut())? };
-            }
-            Ok(())
-        })
+    /// For the floating language bar of Windows XP, which wants a list and draws it itself.
+    fn InitMenu(&self, _: Ref<ITfMenu>) -> Result<()> {
+        Err(E_NOTIMPL.into())
     }
-    fn OnMenuSelect(&self, id: u32) -> Result<()> {
-        self.with(|state| {
-            if let Some(s) = state.service.upgrade() {
-                s.menu_command(id);
-            }
-            Ok(())
-        })
+    fn OnMenuSelect(&self, _: u32) -> Result<()> {
+        Err(E_NOTIMPL.into())
     }
     fn GetIcon(&self) -> Result<HICON> {
         self.with(|s| {
@@ -387,40 +323,6 @@ pub fn icon_from_memory(ico: &[u8], cx: i32, cy: i32) -> Result<HICON> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Reads the original resource script, so that no entry can be missing or misspelt.
-    #[test]
-    fn menus_equal_the_original_resource_script() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../upstream/weasel/");
-        let ids = std::fs::read_to_string(format!("{root}include/resource.h")).unwrap();
-        let rc = std::fs::read(format!("{root}WeaselTSF/WeaselTSF.rc")).unwrap();
-        let words: Vec<u16> = rc.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
-        let rc = String::from_utf16(&words).unwrap();
-        for (language, header) in [
-            (Language::English, "IDR_MENU_POPUP MENU"),
-            (Language::Traditional, "IDR_MENU_POPUP_HANT MENU"),
-            (Language::Simplified, "IDR_MENU_POPUP_HANS MENU"),
-        ] {
-            let body = rc.split(header).nth(1).unwrap().split("END").next().unwrap();
-            let expected: Vec<(u32, String)> = body
-                .lines()
-                .filter_map(|l| l.trim().strip_prefix("MENUITEM "))
-                .map(|l| match l.strip_prefix('"') {
-                    None => (0, String::new()),
-                    Some(l) => {
-                        let (name, rest) = l.split_once('"').unwrap();
-                        let symbol = rest.trim_start_matches([',', ' ']).trim();
-                        let line = ids.lines().find(|l| l.split_whitespace().nth(1) == Some(symbol)).unwrap();
-                        (line.split_whitespace().nth(2).unwrap().parse().unwrap(), name.to_string())
-                    }
-                })
-                .collect();
-            let ours = menu_rows(language).filter(|r| ![menu::TYPING_ERRORS, menu::LEARN_TEXTS].contains(&r.0));
-            let ours: Vec<(u32, String)> = ours.map(|(i, n)| (i, n.to_string())).collect();
-            assert_eq!(expected.len(), 16);
-            assert_eq!(ours, expected, "{language:?}");
-        }
-    }
 
     #[test]
     fn built_in_icons_load_in_every_usual_size() {

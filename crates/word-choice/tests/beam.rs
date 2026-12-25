@@ -244,3 +244,49 @@ fn manages_with_little_room() {
     assert!(!search(&mut m, &mut b, 200, Limits::default()));
     assert!(search(&mut m, &mut b, 20, Limits::default()));
 }
+/// Letter by letter, with steps back and other letters in between, the answers are those of a search from the beginning.
+#[test]
+fn goes_on_as_if_it_had_begun_anew() {
+    let p = pieces();
+    let mut dice = 88172645463325252u64;
+    let mut below = |n: u64| {
+        dice ^= dice << 13;
+        dice ^= dice >> 7;
+        dice ^= dice << 17;
+        dice % n
+    };
+    for seed in 1..40 {
+        let mut m = Pairs::new(&TEXTS, seed * 7919);
+        m.set_context("我们去吃");
+        let (mut b, mut habits) = (Beam::default(), Habits::default());
+        b.set_context(&m, &p);
+        let mut input: Vec<Vec<u32>> = Vec::new();
+        for step in 0..120 {
+            match below(8) {
+                0 if !input.is_empty() => input.truncate(input.len() - 1 - below(input.len() as u64) as usize),
+                1 if !input.is_empty() => *input.last_mut().unwrap() = vec![below(7) as u32],
+                _ if input.len() < 28 => input.push((0..1 + below(3)).map(|_| below(7) as u32).collect()),
+                _ => input.clear(),
+            }
+            if step % 37 == 36 {
+                habits.learn(Place::default(), &[(hash_text("我们"), 0.0), (hash_text("没"), -1.0)], 1, 1);
+            }
+            // each letter leads to the next position, and some syllables take two
+            let mut e = Edges::default();
+            for (i, s) in input.iter().enumerate() {
+                let far = |k: usize| if k == 2 && i + 2 <= input.len() { 2 } else { 1 };
+                e.add_position(s.iter().enumerate().map(|(k, &s)| Edge { end: (i + far(k)) as u32, syllable: s, penalty: -(k as f32) }));
+            }
+            let place = Place::after("我们去吃");
+            let limits = Limits { runs: if below(5) == 0 { 1 } else { usize::MAX }, ..Default::default() };
+            let done = b.search(&mut m, &p, Some(&habits), place, &e, input.len(), limits);
+            if !done {
+                continue;
+            }
+            let mut fresh = Beam::default();
+            fresh.set_context(&m, &p);
+            assert!(fresh.search(&mut m, &p, Some(&habits), place, &e, input.len(), Limits::default()));
+            assert_eq!(b.lines(&m, &p, input.len(), 20), fresh.lines(&m, &p, input.len(), 20), "{seed} {step} {input:?}");
+        }
+    }
+}

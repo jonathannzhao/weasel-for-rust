@@ -47,6 +47,9 @@ pub struct Means<'a, S: Spelling> {
     pub haste: &'a [Haste],
     pub words: Option<&'a Foreign>,
     pub spelling: S,
+    /// Somebody may have changed what the model says (see `Lessons`): then a probability may be above 1, and a score
+    /// without the row is no longer an upper bound. Nothing is dropped early then.
+    pub advised: bool,
 }
 
 /// Something that may have been meant.
@@ -153,8 +156,10 @@ const LETTERS: usize = 4;
 #[derive(Default)]
 struct Arrived {
     list: Vec<Candidate>,
-    /// Those with a lower score are of no use any more.
+    /// Those with a lower score are of no use any more: even the habits cannot raise them (see `settle`).
     bar: f32,
+    /// The best score so far, which raises `bar` as more arrive.
+    best: f32,
 }
 
 #[derive(Default)]
@@ -367,8 +372,12 @@ impl Guesser {
         let most = bounds.most.min(1 + (to / 16) as u8);
         for (a, width) in self.arrived.iter_mut().zip(bounds.width) {
             a.list.clear();
+            a.best = f32::NEG_INFINITY;
             a.bar = if width == 0 { f32::INFINITY } else { f32::NEG_INFINITY };
         }
+        // What `settle` drops anyway is not kept at all. That needs a score without the row to be an upper bound, which it
+        // is not if somebody has changed the model's probabilities.
+        let keep = (!m.advised).then_some(bounds.gap + HABITS);
         let mut open: Vec<Open> = Vec::new();
         for (c, cell) in self.cells.iter_mut().enumerate() {
             let known = c < self.read;
@@ -401,6 +410,12 @@ impl Guesser {
                             let row = m.model.log_probs(state);
                             for r in readings {
                                 let score = score + row[r.token as usize] + r.share;
+                                if let Some(keep) = keep
+                                    && score > a.best
+                                {
+                                    a.best = score;
+                                    a.bar = a.bar.max(score - keep);
+                                }
                                 if score > a.bar {
                                     a.list.push(Candidate { score, bias: 0.0, hash: TextHash::default(), parent: i, token: r.token, node, how });
                                 }
@@ -422,16 +437,20 @@ impl Guesser {
         }
         self.into[to] = ways;
         if let Some(words) = m.words.filter(|_| to.is_multiple_of(2) && bounds.width[2] > 0) {
-            self.arrive_words(to, m, words, most);
+            self.arrive_words(to, m, words, most, bounds.width[2] * ROOM, keep);
         }
         self.settle(to as u32, m, bounds);
     }
-    /// Finds words of another language that end at a position.
-    fn arrive_words<S: Spelling>(&mut self, to: usize, m: &Means<S>, words: &Foreign, most: u8) {
+    /// Finds words of another language that end at a position. `room`: so many of them are kept for each place they may
+    /// take, as in `arrive`; `keep`: what is below the best one by so much is dropped there anyway, if the model's
+    /// probabilities are its own.
+    fn arrive_words<S: Spelling>(&mut self, to: usize, m: &Means<S>, words: &Foreign, most: u8, room: usize, keep: Option<f32>) {
         let letters = &self.letters[..to / 2];
         let known = words.ending(letters).map(|(from, word)| (from, WORD + word, 0.0));
         let unknown = words.unknown_ending(letters).into_iter().filter(|u| !words.knows(&letters[u.0..]));
         for (from, word, looks) in known.chain(unknown.map(|(from, looks)| (from, UNKNOWN + from as u32, looks))) {
+            // a position is settled after the one before it at the latest, but a letter that has changed places makes one
+            // between them: the cells are not in the order of their positions
             let Some(cell) = self.cells[..self.read].iter().rev().find(|c| c.position as usize == 2 * from) else { continue };
             for i in cell.hyps.0..cell.hyps.1 {
                 let (h, before) = (&self.hyps[i as usize], self.hows[i as usize]);
@@ -442,6 +461,15 @@ impl Guesser {
                 let how = How { slips: before.slips, words: before.words + 1, word, ..How::default() };
                 // a word is not a part of a longer one with the end of the context
                 let Some(state) = h.state.filter(|_| h.joins == 0 && h.score.is_finite() && how.words <= WORDS && how.slips <= most) else { continue };
+                let score = h.score + if before.odd { m.slips.odd } else { 0.0 } + if before.word != NONE { TOGETHER } else { 0.0 };
+                // what the model thinks of the word is at most `reaches`, and the mass is needed only if that can be enough
+                let a = &mut self.arrived[2];
+                if keep.is_some() {
+                    let reaches = if word >= UNKNOWN { looks } else { words.reaches(word - WORD) };
+                    if score + reaches <= a.bar {
+                        continue;
+                    }
+                }
                 let row = m.model.log_probs(state);
                 self.masses.resize(self.masses.len().max(i as usize + 1), f32::NAN);
                 let mass = &mut self.masses[i as usize];
@@ -449,9 +477,23 @@ impl Guesser {
                     *mass = words.mass(row);
                 }
                 let which = if word >= UNKNOWN { looks + mass.max(1e-30).ln() } else { words.score(word - WORD, row, *mass) };
-                let score = h.score + if before.odd { m.slips.odd } else { 0.0 } + if before.word != NONE { TOGETHER } else { 0.0 } + which;
+                let score = score + which;
+                if let Some(keep) = keep
+                    && score > a.best
+                {
+                    a.best = score;
+                    a.bar = a.bar.max(score - keep);
+                }
+                if score <= a.bar {
+                    continue;
+                }
                 let node = NONE - 1 - from as u32;
-                self.arrived[2].list.push(Candidate { score, bias: 0.0, hash: TextHash::default(), parent: i, token: word, node, how });
+                a.list.push(Candidate { score, bias: 0.0, hash: TextHash::default(), parent: i, token: word, node, how });
+                if a.list.len() > 4 * room {
+                    a.list.select_nth_unstable_by(room, |a, b| b.score.total_cmp(&a.score));
+                    a.list.truncate(room + 1);
+                    a.bar = a.list[room].score;
+                }
             }
         }
     }
@@ -473,6 +515,7 @@ impl Guesser {
         for (kind, width) in bounds.width.into_iter().enumerate() {
             let mut list = std::mem::take(&mut self.arrived[kind].list);
             if list.is_empty() {
+                self.arrived[kind].list = list;
                 continue;
             }
             let best = list.iter().map(|c| c.score).fold(f32::NEG_INFINITY, f32::max);
@@ -494,7 +537,12 @@ impl Guesser {
                     c.bias = m.beam.bias(&self.hyps, m.model, m.habits, c.token, c.parent);
                 }
             }
-            keep_shares(&mut list);
+            // What the habits add is spread over the words for the same syllables; with nothing learned there is nothing to
+            // spread, and the sort below puts them in order anyway (only where two scores are exactly equal does the order
+            // of the input tell, and those are the same text with the same score).
+            if !m.habits.is_empty() {
+                keep_shares(&mut list);
+            }
             list.sort_unstable_by(|a, b| b.score.total_cmp(&a.score).then(a.token.cmp(&b.token)));
             let first = self.hyps.len();
             let best = list.first().map_or(least, |c| c.score);

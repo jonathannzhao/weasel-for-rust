@@ -9,6 +9,7 @@ seed=$1; inputs=$2; shift 2
 B=${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-msvc/release
 O=oracle/librime-1.19.0-x64/dist/lib/rime.dll
 cargo build --release -q -p rime-capi -p oracle 2>&1 | grep -E "^error" -A9
+[ "${PIPESTATUS[0]}" = 0 ] || exit 1
 T=work/typing; mkdir -p $T
 wine $B/oracle.exe typist --seed $seed --inputs $inputs --out $T/keys.$seed.tsv --dll x
 # compiled once by each engine

@@ -20,12 +20,12 @@ mod pieces;
 mod slips;
 mod foreign;
 
-pub use beam::{Beam, Edge, Edges, Line, Limits};
+pub use beam::{Beam, Edge, Edges, Held, Line, Limits};
 pub use guess::{Bounds, Guess, Guesser, Means, Mixed, Part, TOGETHER};
 pub use habits::{Habits, Place, Rates};
 pub use hash::{TextHash, hash_text};
 pub use keys::{Before, Haste, Keys, Kind};
-pub use lessons::{Counts, Lessons, Trust};
+pub use lessons::{Counts, Lessons, Measured, Trust};
 pub use model::open_model;
 pub use pieces::{PieceBuilder, Pieces, Reading};
 pub use slips::{Repair, Slips, Spelling};
@@ -56,6 +56,10 @@ pub trait LanguageModel {
     fn extend(&mut self, items: &[(State, u32)], out: &mut Vec<State>) -> bool;
     /// Drops all states except these, and what they come from.
     fn make_room(&mut self, _keep: &[State]) {}
+    /// So many more states find a place.
+    fn room(&self) -> usize {
+        usize::MAX
+    }
     /// Another number if states have been dropped that way.
     fn cleared(&self) -> usize {
         0
@@ -75,6 +79,11 @@ pub trait LanguageModel {
         false
     }
     fn num_tokens(&self) -> usize;
+    /// What tells the pieces of this model from those of another; 0 if it cannot say. What is counted of some texts
+    /// depends on the pieces alone, so a file of counts names this to be sure that it fits the model.
+    fn fingerprint(&self) -> u64 {
+        0
+    }
     /// The text of a token; empty if it does not stand for characters.
     fn piece(&self, token: u32) -> &str;
     /// How the model spells a text.

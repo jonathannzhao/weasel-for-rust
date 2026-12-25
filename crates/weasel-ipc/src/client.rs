@@ -236,6 +236,10 @@ impl Client {
         };
         self.transact(request, REPLY_TIMEOUT_MS)
     }
+    /// Asks for something that is not about a key: see `Request::Call`.
+    pub fn call(&mut self, text: &str) -> Option<String> {
+        self.send(Request::Call(text.to_string()))?.commit.map(|t| crate::types::from_w(&t))
+    }
     /// Any other request that belongs to the current session.
     pub fn send(&mut self, request: Request) -> Option<Response> {
         let timeout = match request {

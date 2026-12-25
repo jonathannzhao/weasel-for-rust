@@ -8,7 +8,7 @@ use windows::Win32::Foundation::{COLORREF, HWND, POINT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
     CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, HBITMAP, HDC,
-    HGDIOBJ, SelectObject,
+    HGDIOBJ, BitBlt, SRCCOPY, SelectObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
 use windows::core::{Error, Result};
@@ -106,6 +106,16 @@ impl Dib {
                 rest.fill(0);
             }
         }
+    }
+
+    /// Copies the picture to a window that has none of its own.
+    pub fn copy_to(&self, dc: HDC, size: (i32, i32)) {
+        let _ = unsafe { BitBlt(dc, 0, 0, size.0, size.1, Some(self.dc), 0, 0, SRCCOPY) };
+    }
+
+    /// The same for a part of it: left, top, right, bottom.
+    pub fn copy_part(&self, dc: HDC, p: [i32; 4]) {
+        let _ = unsafe { BitBlt(dc, p[0], p[1], p[2] - p[0], p[3] - p[1], Some(self.dc), p[0], p[1], SRCCOPY) };
     }
 
     /// Gives the window its picture and size, and a new position if there is one.

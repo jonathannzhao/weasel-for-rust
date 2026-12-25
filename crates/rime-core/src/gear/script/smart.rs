@@ -173,6 +173,55 @@ impl Drop for Record {
     }
 }
 
+/// What the network has done for the user, so that he can see it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tally {
+    /// Words and sentences that he has chosen.
+    pub chosen: u64,
+    /// Those of them that came first only because the network had read the text before them.
+    pub lifted: u64,
+}
+/// Where that is kept: two numbers and nothing else.
+const TALLY: &str = "smart_pinyin.tally";
+impl Tally {
+    fn load(file: &Path) -> Tally {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        let mut n = text.split_whitespace().map(|n| n.parse().unwrap_or(0));
+        Tally { chosen: n.next().unwrap_or(0), lifted: n.next().unwrap_or(0) }
+    }
+}
+/// A word of the last answer, and why it is where it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reason {
+    pub text: String,
+    /// What counts in the end: a logarithm.
+    pub score: f32,
+    /// What would count without the network: how often the word is used at all.
+    pub plain: f32,
+}
+
+/// Letters that usually come after a letter in Pinyin, or at the beginning, the most frequent ones first: counted in 60,000
+/// characters of public texts. Nine of ten letters are among them.
+const FOLLOWING: [&str; 27] = [
+    "noidshlyzm", "uaieo", "hauioe", "eaiuo", "nisydgzmhl", "aeuo", "eudzysagmh", "ieauo", "andyzsjhel", "iu", "aeuo", "eiauvo", "eaiuo",
+    "giadysmzje", "undyzsjlmh", "iaeou", "iu", "eauio", "hiuaeo", "aioue", "oaiseydnzl", "", "oaeu", "iu", "ioaue", "huaieo", "wnztshydbx",
+];
+/// The letters that may come next are tried in advance, one at a time, as long as the model has room for so many states: a
+/// search must not have to make room while somebody waits.
+const SPARE: usize = 160;
+/// No letter is worth more time than that: a key that comes meanwhile has to wait.
+const TRIAL: Duration = Duration::from_micros(1500);
+/// What is needed to look up the words for one more letter.
+pub(super) struct Trial {
+    shared: std::rc::Weak<Shared>,
+    lookup: Weak<RefCell<Kept>>,
+    start: usize,
+    use_user: bool,
+    place: Place,
+    /// So many of the letters have been tried.
+    tried: usize,
+}
+
 /// Shared by all sessions that use the same model and dictionary.
 pub struct Chooser {
     model: Box<dyn LanguageModel>,
@@ -224,6 +273,15 @@ pub struct Chooser {
     /// The last search, as long as nothing has been got ready for the syllable after it, and how
     /// many steps may still be made for that.
     last: Option<(Weak<RefCell<Kept>>, Place, usize)>,
+    trial: Option<Trial>,
+    /// The searches for the letters that have been tried: for which input, and what was found.
+    foreseen: Vec<(u64, Held)>,
+    /// The first word of the last answer, if it would not be the first one without the network.
+    pub lifted: Option<u64>,
+    pub tally: Tally,
+    counted: Tally,
+    /// The words of the last answer, if somebody wants to know.
+    pub reasons: Option<Vec<Reason>>,
     /// How often the model was run, and for how many tokens; in advance as well.
     pub runs: usize,
     pub read: usize,
@@ -336,6 +394,12 @@ impl Chooser {
             lines: 3,
             lines_gap: 4.0,
             last: None,
+            trial: None,
+            foreseen: Vec::new(),
+            lifted: None,
+            tally: Tally::load(&habits.with_file_name(TALLY)),
+            counted: Tally::load(&habits.with_file_name(TALLY)),
+            reasons: None,
             runs: 0,
             read: 0,
             runs_ahead: 0,
@@ -441,6 +505,23 @@ impl Chooser {
             w.read(&*self.model, text);
         }
         let lessons = (!text.is_empty()).then(|| Lessons::new(&*self.model, [text].into_iter(), self.pieces.usual(), self.trust));
+        self.take(lessons);
+    }
+    /// The same, from what was counted when the texts were learned: `print` is the fingerprint of the text and `file`
+    /// the counts, both counted again here if they were made for another model or another text, see `Lessons::stored`.
+    /// True if the file was used.
+    pub fn study_stored(&mut self, text: &str, print: u64, file: std::sync::Arc<memmap2::Mmap>) -> bool {
+        if let Some(w) = &mut self.words {
+            w.read(&*self.model, text);
+        }
+        let stored = Lessons::stored(&*self.model, self.pieces.usual(), self.trust, print, file);
+        let counted = stored.is_none() && !text.is_empty();
+        let used = stored.is_some();
+        let lessons = stored.or_else(|| counted.then(|| Lessons::new(&*self.model, [text].into_iter(), self.pieces.usual(), self.trust)));
+        self.take(lessons);
+        used
+    }
+    fn take(&mut self, lessons: Option<Lessons>) {
         self.texts = lessons.as_ref().map(|l| (l.counts().clone(), l.same().clone()));
         self.model.study(lessons);
         (self.context, self.whole, self.last, self.guessed) = (None, true, None, None);
@@ -465,6 +546,7 @@ impl Chooser {
         };
         self.beam.set_context(&*self.model, &self.pieces);
         self.guesser.clear();
+        self.foreseen.clear();
         self.context = Some(text);
     }
     /// Words of other languages that may stand among the Chinese ones, and the file with those of the user: see `Foreign::new`.
@@ -570,6 +652,21 @@ impl Chooser {
             self.record.last.push(format!("{}\t{}\t{}\t{how}\t{}\n", rime_config::time_stamp(), text(&typed), text(&meant), gaps.join(" ")));
         }
     }
+    pub fn is_lifted(&self, text: &str) -> bool {
+        self.lifted == Some(hash_text(text))
+    }
+    /// Which word would come first by how often it is used, and by the habits of the user.
+    fn plainly(&self, items: &[Item], place: Place) -> Option<u64> {
+        let of = |i: &Item| i.frequency.unwrap_or(f32::NEG_INFINITY) + i.spelling + 4.0 * (i.commits.max(0) as f32).ln_1p() + self.habits.bias(place, i.hash);
+        items.iter().filter(|i| i.frequency.is_some()).max_by(|a, b| of(a).total_cmp(&of(b))).map(|i| i.hash)
+    }
+    fn save_tally(&mut self) -> std::io::Result<()> {
+        if self.tally != self.counted {
+            std::fs::write(self.record.file.with_file_name(TALLY), format!("{} {}\n", self.tally.chosen, self.tally.lifted))?;
+            self.counted = self.tally;
+        }
+        Ok(())
+    }
     /// Everything that has been noted about errors goes to the file.
     pub fn write_down(&mut self) {
         self.record.keep();
@@ -586,6 +683,10 @@ impl Chooser {
     fn search(&mut self, lookup: &Lookup, place: Place, deadline: Instant) -> bool {
         self.last = Some((Rc::downgrade(lookup), place, STEPS));
         let lookup = lookup.borrow();
+        if let Some(i) = self.foreseen.iter().position(|f| f.0 == hash_text(lookup.input()))
+        {
+            self.beam.take_up(self.foreseen.swap_remove(i).1);
+        }
         let total = lookup.interpreted();
         self.edges.clear();
         for p in 0..total {
@@ -629,7 +730,7 @@ impl Chooser {
         if !self.may_repair(lookup.input()) {
             return None;
         }
-        let mut means = Means { model: &mut *self.model, beam: &self.beam, pieces: &self.pieces, habits: &self.habits, slips: &self.slips, haste, words: self.words.as_ref(), spelling: Speller(&lookup) };
+        let mut means = Means { model: &mut *self.model, beam: &self.beam, pieces: &self.pieces, habits: &self.habits, slips: &self.slips, haste, words: self.words.as_ref(), spelling: Speller(&lookup), advised: self.texts.is_some() };
         let done = self.guesser.follow(lookup.input().as_bytes(), place, &mut means, self.tolerance.bounds, deadline, runs);
         let result = done.then(|| then(&mut self.guesser, &mut means));
         if deadline.is_some() {
@@ -685,6 +786,39 @@ impl Chooser {
             self.last = Some((lookup, place, steps - 1));
         }
         self.last.is_some()
+    }
+    /// Lets the model read what it will need if one of the usual letters comes next, for one letter at a time. True if there
+    /// is more to do.
+    fn try_next_letter(&mut self) -> bool {
+        let Some(mut t) = self.trial.take().filter(|_| self.model.room() >= SPARE) else { return false };
+        let (Some(shared), Some(like)) = (t.shared.upgrade(), t.lookup.upgrade()) else { return false };
+        let mut letters = like.borrow().input().to_string();
+        let after = letters.bytes().last().filter(u8::is_ascii_lowercase).map_or(26, |l| l - b'a');
+        let Some(&next) = FOLLOWING[after as usize].as_bytes().get(t.tried) else { return false };
+        letters.push(next as char);
+        t.tried += 1;
+        let lookup = from_pool(&shared.others, 2 * REPAIRS, &letters, || kept(like.borrow().sibling()));
+        lookup.borrow_mut().set_input(&letters, t.use_user);
+        let syllabifier = Syllabifier {
+            shared: shared.clone(),
+            lookup: lookup.clone(),
+            start: t.start,
+            full: letters.len(),
+            chooser: None,
+            groups: Default::default(),
+            repair: None,
+        };
+        // what is counted for keys is not for this, and what is to be done for the present letters stays
+        let (last, runs, read, spent) = (self.last.take(), self.runs, self.read, self.spent);
+        let mut r = Reading::new(lookup, syllabifier, false);
+        if r.total == letters.len() {
+            let _ = r.next(self, t.place, Instant::now() + TRIAL, None);
+            self.foreseen.push((hash_text(&letters), self.beam.hold()));
+        }
+        (self.runs_ahead, self.read_ahead) = (self.runs_ahead + self.runs - runs, self.read_ahead + self.read - read);
+        (self.last, self.runs, self.read, self.spent) = (last, runs, read, spent);
+        self.trial = Some(t);
+        true
     }
     /// What the model thinks of words after the context. `extra`: what will be added to that.
     fn expect(&mut self, items: &[Item], extra: &[f32], deadline: Instant) -> Vec<f32> {
@@ -881,15 +1015,20 @@ impl Chooser {
     fn prepare_step(&mut self, engine: &Engine) -> bool {
         if engine.is_composing() {
             if self.last.is_some() {
-                return self.look_ahead() || !self.whole || self.guessed.is_some();
+                return self.look_ahead() || !self.whole || self.guessed.is_some() || self.trial.is_some();
             }
             if self.guessed.is_some() {
-                return self.look_for_errors_ahead() || !self.whole;
+                return self.look_for_errors_ahead() || !self.whole || self.trial.is_some();
+            }
+            if self.whole && self.trial.is_some() {
+                return self.try_next_letter();
             }
             return !self.whole && self.context.as_ref().is_some_and(|text| self.model.read_ahead(text, STEP));
         }
         self.last = None;
         self.guessed = None;
+        self.trial = None;
+        self.foreseen.clear();
         self.adapt();
         if std::mem::replace(&mut self.used, Instant::now()).elapsed() > REST {
             self.model.wake();
@@ -905,6 +1044,9 @@ impl Chooser {
         }
         if let Err(e) = self.record.save() {
             engine.env.log(&format!("cannot write down what went wrong: {e}"));
+        }
+        if let Err(e) = self.save_tally() {
+            engine.env.log(&format!("cannot count: {e}"));
         }
         if let Some(Err(e)) = self.words.as_mut().map(|w| w.save()) {
             engine.env.log(&format!("cannot save the words of the user: {e}"));
@@ -934,6 +1076,13 @@ struct Words {
     best: Option<f32>,
     /// By how much the habits have raised the scores altogether.
     raised: f32,
+}
+/// A candidate that is in its place in the list but has not been made: only the ones that are shown are.
+enum Waiting {
+    /// A word for `end` of the input, and whether the way it was read is to be told.
+    Word { item: Item, end: usize, tell: bool },
+    /// A sentence, which is made already.
+    Made(CandRef),
 }
 /// A text's score as the language model and the letters have it, and when everything is considered.
 #[derive(Clone, Copy)]
@@ -1076,11 +1225,23 @@ pub(super) struct Smart {
     /// Words for what could be read as it was typed, while longer ones come first.
     waiting: Option<Words>,
     place: Place,
-    ready: VecDeque<CandRef>,
+    /// The candidates that have been chosen but not made yet. There may be thousands of single characters for one
+    /// letter, while only the first page is shown: they are made one at a time, when they are asked for.
+    ready: VecDeque<Waiting>,
+    /// The words that were not rated, as the dictionary gave them: they are looked at only when somebody pages down to
+    /// them, so their hashes are compared with the ones already given then.
+    rest: Option<Tail>,
     given: FxHashSet<u64>,
     count: usize,
     deadline: Option<Instant>,
     context: String,
+}
+/// Words that are in their place in the list, but have not been looked at yet: `told` says which ways of reading the
+/// input have been told already (see `give`).
+struct Tail {
+    items: std::vec::IntoIter<Item>,
+    end: usize,
+    told: u32,
 }
 impl Smart {
     pub fn new(shared: &Rc<Shared>, chooser: &Rc<RefCell<Chooser>>, lookup: Lookup, start: usize, use_user: bool, engine: &Engine) -> Option<Smart> {
@@ -1110,6 +1271,7 @@ impl Smart {
             waiting: None,
             place: Place::after(&context),
             ready: VecDeque::new(),
+            rest: None,
             given: FxHashSet::default(),
             count: 0,
             deadline: None,
@@ -1129,8 +1291,15 @@ impl Smart {
         if typed.below <= typed.total {
             return self.go_on(c, deadline);
         }
+        let (lookup, start) = (Rc::downgrade(&typed.lookup), typed.syllabifier.start);
+        c.trial = Some(Trial { shared: Rc::downgrade(&self.shared), lookup, start, use_user: self.use_user, place: self.place, tried: 0 });
         let readable = self.len == typed.total;
-        let Some(mut own) = typed.next(c, self.place, deadline, None) else { return false };
+        c.lifted = None;
+        // what was tried for this letter is wanted now, and what was tried for others never again
+        let found = typed.next(c, self.place, deadline, None);
+        c.foreseen.clear();
+        let Some(mut own) = found else { return false };
+        let plain = c.plainly(&own.items, self.place).filter(|_| readable);
         let ahead = c.last.take();
         // how much speaks for what was typed
         let trust = match own.items.first() {
@@ -1177,7 +1346,7 @@ impl Smart {
             if let Some(s) = sentence {
                 let s = Search::sentence(&self.shared, &typed.syllabifier, s);
                 self.given.insert(hash_text(s.text_str()));
-                self.ready.push_back(s);
+                self.ready.push_back(Waiting::Made(s));
             }
         }
         if !meant.is_empty() && !readable {
@@ -1186,6 +1355,11 @@ impl Smart {
         }
         own.items.append(&mut meant);
         own.items.sort_by(|a, b| b.score.total_cmp(&a.score));
+        c.lifted = plain.and_then(|p| own.items.first().map(|i| i.hash).filter(|h| *h != p));
+        if let Some(r) = &mut c.reasons {
+            let of = |i: &Item| Reason { text: i.text.to_string(), score: i.score, plain: i.frequency.unwrap_or(-30.0) + i.spelling };
+            *r = own.items.iter().take(200).map(of).collect();
+        }
         self.give(c, own);
         // the shorter words of a correction are only wanted if it is probably right
         let mut n = 0;
@@ -1342,14 +1516,24 @@ impl Smart {
         }
         // the first word of each correction tells what was corrected
         let mut told = 1u32;
-        for i in words.items.into_iter().chain(words.rest) {
+        for i in words.items {
             if self.given.insert(i.hash) {
                 let bit = 1 << i.reading;
                 let tell = told & bit == 0 && end == self.len;
                 told |= bit;
-                let c = self.candidate(i, end, tell);
-                self.ready.push_back(c);
+                // of a correction only the best way of reading is kept after this (see `fill`): the others are made now
+                if i.reading == 0 {
+                    self.ready.push_back(Waiting::Word { item: i, end, tell });
+                } else {
+                    let c = self.candidate(i, end, tell);
+                    self.ready.push_back(Waiting::Made(c));
+                }
             }
+        }
+        // The words that were not rated are shown only when somebody pages down to them. Whether they were given already
+        // is found out then; they come after all of the others, so that is the same.
+        if !words.rest.is_empty() {
+            self.rest = Some(Tail { items: words.rest.into_iter(), end, told });
         }
         c.spent[3] += clock.elapsed().as_secs_f64();
     }
@@ -1414,12 +1598,35 @@ impl Smart {
         Rc::new(Candidate::with_body(sym!("mixed"), start, start + end, quality, Body::Phrase(p)))
     }
     pub fn next(&mut self) -> Option<CandRef> {
-        while self.ready.is_empty() {
-            if !self.fill() {
+        loop {
+            if let Some(w) = self.ready.pop_front() {
+                return Some(match w {
+                    Waiting::Made(c) => c,
+                    Waiting::Word { item, end, tell } => self.candidate(item, end, tell),
+                });
+            }
+            let mut taken = None;
+            if let Some(tail) = self.rest.as_mut() {
+                match tail.items.next() {
+                    // as `give` does with those that come before: of the same text only the first one is shown, and a way of
+                    // reading is told only once
+                    Some(item) if self.given.insert(item.hash) => {
+                        let bit = 1 << item.reading;
+                        let tell = tail.told & bit == 0 && tail.end == self.len;
+                        tail.told |= bit;
+                        taken = Some((item, tail.end, tell));
+                    }
+                    Some(_) => {}
+                    None => self.rest = None,
+                }
+            }
+            if let Some((item, end, tell)) = taken {
+                return Some(self.candidate(item, end, tell));
+            }
+            if self.rest.is_none() && !self.fill() {
                 return None;
             }
         }
-        self.ready.pop_front()
     }
 }
 
@@ -1463,6 +1670,11 @@ impl Syllabifier {
         let mut groups = self.groups.borrow_mut();
         let Some(g) = groups.iter_mut().find(|g| g.end == end) else { return };
         let hash = hash_text(text);
+        {
+            let c = &mut *chooser.borrow_mut();
+            c.tally.chosen += 1;
+            c.tally.lifted += (c.lifted == Some(hash)) as u64;
+        }
         if g.longer.contains(&hash) {
             return;
         }

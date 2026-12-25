@@ -413,7 +413,7 @@ impl Host for User<'_> {
         assert!(!self.server_off.get(), "nothing of ours could run now");
         if program.ends_with(SERVER_EXE) {
             self.fake.borrow_mut().server = true;
-        } else {
+        } else if !args.starts_with("/show") {
             assert!(!self.fake.borrow().server, "the server must not open what is being built");
             let ours = |k: &(u16, String)| k.1 == OURS;
             self.keyboard_while_deploying.set(self.fake.borrow().state.keyboards.iter().any(ours));

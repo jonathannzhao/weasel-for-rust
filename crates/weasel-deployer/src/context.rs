@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Where this installation keeps its files and what its processes call each other.
 use rime_config::{DataDirs, DistributionInfo};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use weasel_style::UiLang;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
@@ -17,6 +17,8 @@ pub const DEPLOYER_MUTEX: &str = "WeaselRsDeployerMutex";
 /// Held as long as the settings program runs.
 pub const EXCLUSIVE_MUTEX: &str = "WeaselRsDeployerExclusiveMutex";
 
+pub const WINDOW: &str = "WeaselRsSettings";
+
 /// Everything the program takes from its surroundings, so that a test can replace all of it.
 #[derive(Clone, Debug)]
 pub struct Context {
@@ -24,6 +26,10 @@ pub struct Context {
     pub info: DistributionInfo,
     pub pipe: String,
     pub deployer_mutex: String,
+    /// Class of the settings window, by which another start finds it, and with "Mutex" behind it the name of its mutex.
+    pub window: String,
+    /// Held while there is work without a window.
+    pub exclusive_mutex: String,
 }
 
 impl Context {
@@ -41,6 +47,22 @@ impl Context {
             },
             pipe: weasel_ipc::pipe_name(),
             deployer_mutex: DEPLOYER_MUTEX.to_string(),
+            window: WINDOW.to_string(),
+            exclusive_mutex: EXCLUSIVE_MUTEX.to_string(),
+        }
+    }
+    /// Everything inside `root`, like `Place::sandbox` of the server; the two find each other.
+    pub fn sandbox(root: &Path) -> Context {
+        let root = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
+        let id = weasel_ipc::sandbox_id(&root);
+        let (shared, user) = (root.join("data"), root.join("user"));
+        Context {
+            dirs: DataDirs { prebuilt: shared.clone(), staging: user.join("build"), shared, user },
+            pipe: format!(r"\\.\pipe\WeaselRsSandbox-{id:016x}"),
+            deployer_mutex: format!("{DEPLOYER_MUTEX}-Sandbox-{id:016x}"),
+            window: format!("{WINDOW}-Sandbox-{id:016x}"),
+            exclusive_mutex: format!("{EXCLUSIVE_MUTEX}-Sandbox-{id:016x}"),
+            ..Context::installed()
         }
     }
 }
@@ -91,4 +113,13 @@ pub fn ui_language() -> u16 {
             UiLang::English => LANG_ENGLISH_US,
         },
     }
+}
+
+/// Does the user want programs to be dark?
+pub fn uses_dark_theme() -> bool {
+    let (mut light, mut size) = (1u32, 4);
+    let key = HSTRING::from(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let name = HSTRING::from("AppsUseLightTheme");
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, &key, &name, RRF_RT_REG_DWORD, None, Some((&raw mut light).cast()), Some(&mut size)) };
+    r == ERROR_SUCCESS && light == 0
 }

@@ -4,18 +4,17 @@
 //! The whole program with the real engine, on a small input schema made for this test.
 mod common;
 use common::*;
-use std::cell::RefCell;
 use std::path::Path;
 use weasel_deployer::context::Context;
 use weasel_deployer::engine;
-use weasel_deployer::program::Program;
+use weasel_deployer::program;
+use weasel_deployer::work;
 
 fn run(ctx: &Context, args: &[&str]) -> (i32, String) {
     let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-    let levers = RefCell::new(engine::open(ctx, &ctx.dirs.user.join("log")));
-    let shell = FakeShell::default();
+    let mut levers = engine::open(ctx, &ctx.dirs.user.join("log"));
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = Program { ctx, levers: &levers, shell: &shell }.run(&args, &mut out, &mut err);
+    let code = program::run(ctx, &mut levers, &args, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap().replace('\r', ""))
 }
 
@@ -69,6 +68,30 @@ fn deploying_and_managing_dictionaries() {
     assert_eq!(run(&ctx, &["/sync"]).0, 0);
     assert!(user.join("sync").join(&id).join("mini.userdb.txt").is_file());
     assert!(user.join("sync").join(&id).join("weasel.custom.yaml").is_file(), "settings are saved, too");
+    remove(&ctx);
+}
+
+/// A backup contains what the user has made, and brings it back.
+#[test]
+fn backup_and_restore() {
+    let ctx = small_installation("backup");
+    let user = ctx.dirs.user.clone();
+    assert_eq!(run(&ctx, &["/deploy"]).0, 0);
+    std::fs::write(user.join("weasel.custom.yaml"), "patch:\n  \"style/font_point\": 21\n").unwrap();
+    std::fs::create_dir_all(user.join("texts")).unwrap();
+    std::fs::write(user.join("texts/a.txt"), "春暖花开").unwrap();
+    let to = user.with_file_name("backups");
+    let folder = work::backup(&ctx, &to).unwrap();
+    assert!(folder.join("texts/a.txt").is_file() && !folder.join("build").exists());
+    std::fs::remove_dir_all(user.join("texts")).unwrap();
+    std::fs::write(user.join("weasel.custom.yaml"), "patch:\n  \"style/font_point\": 9\n").unwrap();
+    let mut levers = engine::open(&ctx, &user.join("log"));
+    assert!(work::restore(&ctx, &mut levers, &to).is_err(), "a folder that is no backup");
+    work::restore(&ctx, &mut levers, &folder).unwrap();
+    assert_eq!(std::fs::read_to_string(user.join("texts/a.txt")).unwrap(), "春暖花开");
+    assert_eq!(rime_config::load_deployed(&ctx.dirs, "weasel").unwrap().get_int("style/font_point"), Some(21));
+    let aside = std::fs::read_dir(user.join("sync")).unwrap().flatten().find(|f| f.file_name().to_string_lossy().starts_with("before")).unwrap();
+    assert!(std::fs::read_to_string(aside.path().join("weasel.custom.yaml")).unwrap().contains("9"), "what was there is kept");
     remove(&ctx);
 }
 

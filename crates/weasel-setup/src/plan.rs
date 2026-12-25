@@ -261,7 +261,13 @@ pub fn install_machine(sys: &dyn System, at: &Layout, profile: &Profile) -> Resu
 /// What an earlier version has left in the start menu, which may have had another name or another language. For the time when
 /// the new one is installed.
 pub fn remove_earlier_menus(sys: &dyn System, at: &Layout) -> Vec<Action> {
-    remove_menus(sys, at, |f| *f != at.start_menu.join(DISPLAY_NAME.get(at.lang)))
+    let folder = at.start_menu.join(DISPLAY_NAME.get(at.lang));
+    let mut plan = remove_menus(sys, at, |f| *f != folder);
+    // and in our folder what is not wanted any more
+    let ours: Vec<PathBuf> = shortcuts(at, &folder, &[PathBuf::from("README.txt")]).into_iter().map(|s| s.link).collect();
+    let old = sys.files_in(&folder).into_iter().filter(|f| f.to_lowercase().ends_with(".lnk")).map(|f| folder.join(f));
+    plan.extend(old.filter(|f| !ours.contains(f)).map(DeleteFile));
+    plan
 }
 /// The shortcuts in our folders of the start menu, and the folders.
 fn remove_menus(sys: &dyn System, at: &Layout, wanted: impl Fn(&PathBuf) -> bool) -> Vec<Action> {
@@ -277,24 +283,13 @@ fn remove_menus(sys: &dyn System, at: &Layout, wanted: impl Fn(&PathBuf) -> bool
     plan
 }
 
-/// Also what the official Weasel puts there, except "check for updates": there is no update
-/// feed for this product, and the official one would install the official Weasel.
+/// Two ways into the settings window, and what belongs to setup. Everything else that the official Weasel has here is in the
+/// window and in the menu of the input method.
 fn shortcuts(at: &Layout, folder: &Path, files: &[PathBuf]) -> Vec<Shortcut> {
-    const MANUAL: Label = Label::new("【Rust 小狼毫】说明书", "【Rust 小狼毫】說明書", "Weasel for Rust Manual");
-    const SETTINGS: Label = Label::new("【Rust 小狼毫】输入法设定", "【Rust 小狼毫】輸入法設定", "Weasel for Rust Settings");
-    const DICT: Label =
-        Label::new("【Rust 小狼毫】用户词典管理", "【Rust 小狼毫】用戶詞典管理", "Weasel for Rust Dictionary Manager");
-    const LEARN: Label = Label::new("【Rust 小狼毫】从文章里学", "【Rust 小狼毫】從文章裏學", "Weasel for Rust Learn from Texts");
-    const SYNC: Label =
-        Label::new("【Rust 小狼毫】用户资料同步", "【Rust 小狼毫】用戶資料同步", "Weasel for Rust Sync User Profile");
-    const DEPLOY: Label = Label::new("【Rust 小狼毫】重新部署", "【Rust 小狼毫】重新部署", "Weasel for Rust Deploy");
-    const SERVER: Label = Label::new("Rust 小狼毫算法服务", "Rust 小狼毫算法服務", "Weasel for Rust Server");
-    const USER_DIR: Label =
-        Label::new("【Rust 小狼毫】用户文件夹", "【Rust 小狼毫】用戶文件夾", "Weasel for Rust User Folder");
-    const PROGRAM_DIR: Label =
-        Label::new("【Rust 小狼毫】程序文件夹", "【Rust 小狼毫】程序文件夾", "Weasel for Rust App Folder");
-    const SETUP: Label =
-        Label::new("【Rust 小狼毫】安装选项", "【Rust 小狼毫】安裝選項", "Weasel for Rust Installation Preference");
+    const MANUAL: Label = Label::new("说明书", "說明書", "Manual");
+    const SETTINGS: Label = Label::new("Rust 小狼毫设置", "Rust 小狼毫設置", "Weasel for Rust Settings");
+    const LEARN: Label = Label::new("导入文章", "導入文章", "Add documents");
+    const SETUP: Label = Label::new("安装选项", "安裝選項", "Setup options");
     const UNINSTALL: Label = Label::new("卸载 Rust 小狼毫", "卸載 Rust 小狼毫", "Uninstall Weasel for Rust");
 
     let shell32 = at.system.join("shell32.dll");
@@ -311,14 +306,8 @@ fn shortcuts(at: &Layout, folder: &Path, files: &[PathBuf]) -> Vec<Shortcut> {
         list.push(entry(MANUAL, "README.txt", "", (&shell32, 70)));
     }
     list.extend([
-        entry(SETTINGS, DEPLOYER_EXE, "", (&shell32, 21)),
-        entry(DICT, DEPLOYER_EXE, "/dict", (&shell32, 6)),
-        entry(LEARN, DEPLOYER_EXE, "/learn", (&shell32, 1)),
-        entry(SYNC, DEPLOYER_EXE, "/sync", (&shell32, 26)),
-        entry(DEPLOY, DEPLOYER_EXE, "/deploy", (&shell32, 144)),
-        entry(SERVER, SERVER_EXE, "", (&program(SERVER_EXE), 0)),
-        entry(USER_DIR, SERVER_EXE, "/userdir", (&shell32, 126)),
-        entry(PROGRAM_DIR, SERVER_EXE, "/weaseldir", (&shell32, 19)),
+        entry(SETTINGS, DEPLOYER_EXE, "", (&program(DEPLOYER_EXE), 0)),
+        entry(LEARN, DEPLOYER_EXE, "/show learn", (&shell32, 1)),
         entry(SETUP, SETUP_EXE, "", (&shell32, 162)),
         entry(UNINSTALL, SETUP_EXE, "/uninstall", (&program(SETUP_EXE), 0)),
     ]);

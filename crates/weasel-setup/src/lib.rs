@@ -8,7 +8,6 @@
 //! all to a command line; [`real`] is this machine. Tests
 //! replace the last one by an invented machine.
 pub mod migrate;
-pub mod options_dialog;
 pub mod plan;
 pub mod private_copy;
 pub mod product;
@@ -17,3 +16,4 @@ pub mod schema_list;
 pub mod setup;
 pub mod system;
 pub mod text;
+pub mod welcome;

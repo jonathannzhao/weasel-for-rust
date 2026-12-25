@@ -6,4 +6,7 @@ license = "GPL-3.0-only"
 description = "Which word is meant: a language model that reads the text before the caret, and what this user has chosen before"
 
 [dependencies]
+memmap2 = "0.9"
 ime-lm = { path = "../ime-lm" }
+smallvec = { version = "1.15", features = ["union", "const_generics"] }
+rayon = "1.12"

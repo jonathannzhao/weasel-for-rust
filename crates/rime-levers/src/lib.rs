@@ -29,5 +29,5 @@ pub use adopt::{Adopted, Adoption};
 pub use deployer::{Deployer, Job, Logger, Traits};
 pub use header::dict_header;
 pub use switcher::{SchemaInfo, SwitcherSettings};
-pub use texts::{Learned, PLAIN_TEXTS, Term, is_plain_text, read_text, words_of};
+pub use texts::{Learned, LearnedText, PLAIN_TEXTS, Term, Terms, is_plain_text, read_text, terms_of, words_of};
 pub use user_dicts::UserDictManager;

@@ -13,7 +13,7 @@ use weasel_ipc::*;
 use weasel_server::log::Log;
 use weasel_server::maintenance::{Levers, Maintenance, deployer};
 use weasel_server::place::Place;
-use weasel_server::server::{Desk, Server, Tip, TrayState};
+use weasel_server::server::{Desk, MenuState, Server, Tip, TrayState};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, GetWindowThreadProcessId};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
@@ -230,6 +230,7 @@ pub enum Seen {
     Move(Rect),
     Tray(TrayState),
     Command(u32),
+    Menu(MenuState),
 }
 struct Recorder(Arc<Mutex<Vec<Seen>>>);
 impl Recorder {
@@ -252,6 +253,9 @@ impl Desk for Recorder {
     }
     fn command(&mut self, id: u32) {
         self.note(Seen::Command(id));
+    }
+    fn menu(&mut self, state: MenuState) {
+        self.note(Seen::Menu(state));
     }
 }
 

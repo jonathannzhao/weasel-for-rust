@@ -11,6 +11,7 @@ rime-dict = { path = "../rime-dict" }
 rime-opencc = { path = "../rime-opencc" }
 rime-userdb-io = { path = "../rime-userdb-io" }
 compact_str = "0.9"
+word-choice = { path = "../word-choice" }
 rayon = "1.12"
 
 [target.'cfg(windows)'.dependencies]

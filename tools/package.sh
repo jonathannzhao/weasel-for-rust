@@ -56,6 +56,9 @@ cp "$x86/tsf/weasel_tsf.pdb" work/symbols/x86/
 cp $official/data/*.{yaml,txt} $to/data/
 cp $official/data/opencc/* $to/data/opencc/
 cp $smart/smart_pinyin.schema.yaml "$words" "$english" $to/data/
+# our look: the file of the original with our colors in it, made by tools/look.pl
+perl tools/look.pl < $official/data/weasel.yaml | cmp - $smart/weasel.yaml || { echo "make $smart/weasel.yaml again: perl tools/look.pl < $official/data/weasel.yaml"; exit 1; }
+cp $smart/weasel.yaml $to/data/
 cp "$model" $to/data/smart_pinyin.model
 sed -i 's/^schema_list:\(\r*\)$/&\n  - schema: smart_pinyin\1/' $to/data/default.yaml
 # The list of the original also names quick5, which does not come with it. For the engine that is a failed
@@ -71,19 +74,19 @@ sed 's/\r*$/\r/' $ours/README.txt > $to/README.txt
 cp upstream/librime/LICENSE $to/licenses/librime.txt
 cp $ours/licenses/*.txt $to/licenses/
 for f in LICENSE LICENSE-EXCEPTION NOTICE.md; do cp "$model_papers/$f" "$to/licenses/smart_pinyin.model-${f%.md}.txt"; done
-# The libraries linked in: which, and once each of their licence texts.
+# The libraries linked in: which, and once each of their licence texts, those of the fonts and tables in them as well.
 {
   echo "The programs contain these Rust libraries. The texts of their licences follow."
   echo
   cargo tree -p weasel-server -p weasel-deployer -p weasel-setup -p weasel-tsf -e normal --prefix none -f '{p} | {l} | {r}' |
     grep -v '(/' | sed 's/ (\*)$//' | sort -u | tee work/crates.txt
   while read -r name version _; do
-    for f in "$crates"/*/"$name-${version#v}"/{LICENSE,LICENCE,COPYING,license}*; do
-      [ -f "$f" ] && sha256sum "$f"
+    for f in "$crates"/*/"$name-${version#v}"/{LICENSE,LICENCE,COPYING,license}* "$crates"/*/"$name-${version#v}"/assets/*LICENSE*; do
+      [ ! -f "$f" ] || sha256sum "$f"
     done
   done < work/crates.txt | sort | awk '{ sum = $1; sub(/^[^ ]+ +/, ""); names[sum] = names[sum] "\n" $0; file[sum] = $0 }
     END { for (s in file) print file[s] }' | sort | while read -r f; do
-      printf '\n\n======== %s\n\n' "$(basename "$(dirname "$f")")/$(basename "$f")"
+      printf '\n\n======== %s\n\n' "${f#"$crates"/*/}"
       cat "$f"
     done
 } | sed 's/\r*$/\r/' > $to/licenses/rust-libraries.txt

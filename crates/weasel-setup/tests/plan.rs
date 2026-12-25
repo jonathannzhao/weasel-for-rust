@@ -34,7 +34,7 @@ fn installing_and_removing_leaves_only_the_users_data() {
         TAKES_OVER,
         "start WeaselRsDeployer.exe /install and wait",
         "start WeaselRsServer.exe ",
-        "Information 安装完成: 可以使【Rust 小狼毫】写字了 :)",
+        "start WeaselRsDeployer.exe /show learn",
     ];
     assert_eq!(user_.take_log(), log);
 
@@ -151,7 +151,7 @@ fn updating_replaces_our_files_and_keeps_the_users() {
     assert_eq!(user_.run(""), 0);
     let log = user_.take_log();
     assert_eq!(log[0], "dialog hans [] modify=false remove=true");
-    assert!(log[4].ends_with("重新启动电脑后会自动清理。"), "{log:?}");
+    assert!(log[4].ends_with("/show learn"), "nobody has to do anything about files that are in use: {log:?}");
 
     let state = fake.borrow().state.clone();
     let read = |f: &str| state.files.get(&p(PROGRAM).join(f)).cloned();
@@ -320,12 +320,15 @@ fn an_update_takes_the_old_name_along() {
     for o in &old {
         fake.borrow_mut().put(&o.to_string_lossy(), "a link");
     }
+    let unwanted = menu.join("Rust 小狼毫输入法").join("【Rust 小狼毫】重新部署.lnk");
+    fake.borrow_mut().put(&unwanted.to_string_lossy(), "a link");
     assert_eq!(some_user(&fake, PACKAGE).run("/s"), 0);
     let fake = fake.borrow();
     for o in &old {
         assert!(!fake.is_dir(o.parent().unwrap()), "{}", o.display());
     }
-    assert!(fake.files_in(&menu.join("Rust 小狼毫输入法")).iter().any(|f| f == "【Rust 小狼毫】从文章里学.lnk"));
+    assert!(fake.files_in(&menu.join("Rust 小狼毫输入法")).iter().any(|f| f == "导入文章.lnk"));
+    assert!(!fake.files_in(&menu.join("Rust 小狼毫输入法")).iter().any(|f| f == "【Rust 小狼毫】重新部署.lnk"), "not wanted any more");
 }
 
 #[test]
@@ -518,10 +521,15 @@ fn how_taking_over_went_is_told() {
         let fake = RefCell::new(Fake::new());
         let user_ = User { outcome: outcome.clone(), ..some_user(&fake, PACKAGE) };
         assert_eq!(user_.run(""), code, "{outcome:?}");
-        let last = user_.take_log().pop().unwrap();
+        let mut log = user_.take_log();
+        assert_eq!(log.pop().unwrap(), "start WeaselRsDeployer.exe /show learn", "the window comes last");
+        if said.is_empty() {
+            assert!(!log.iter().any(|l| l.starts_with("Information")), "nothing to tell: {log:?}");
+        } else {
+            let last = log.pop().unwrap();
         assert!(last.starts_with("Information 安装完成: 可以使【Rust 小狼毫】写字了"), "{last}");
         assert!(said.iter().all(|s| last.contains(s)), "{last}");
-        assert_eq!(last.contains("搬"), !said.is_empty(), "{last}");
+        }
         assert!(fake.borrow().service_registered());
 
         // without a word

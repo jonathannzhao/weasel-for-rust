@@ -14,7 +14,7 @@ contestants:
     shared: testdata/shared19
     schema: luna_pinyin_simp
   smart:
-    title: 神经拼音
+    title: AI 拼音
     user: testdata/user19
     words: none
     shared: testdata/shared19

@@ -31,3 +31,10 @@ pub fn user_name() -> String {
 pub fn pipe_name() -> String {
     format!(r"\\.\pipe\{}\{}", user_name(), PIPE_BASE_NAME)
 }
+
+/// A copy of the programs in a folder of its own, for tests, uses this in the names of its pipe and its mutexes, so that every
+/// folder has its own ones. FNV-1a of the path.
+pub fn sandbox_id(root: &std::path::Path) -> u64 {
+    let step = |h: u64, b: u8| (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
+    root.to_string_lossy().to_lowercase().bytes().fold(0xcbf2_9ce4_8422_2325, step)
+}

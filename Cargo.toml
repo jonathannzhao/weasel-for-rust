@@ -3,7 +3,7 @@ resolver = "2"
 members = ["tools/oracle", "tools/typing-exam", "tools/dict-import", "crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.2"
 edition = "2024"
 
 # Fast to build; used for tests.
@@ -21,10 +21,9 @@ opt-level = 3
 codegen-units = 16
 debug = 1
 
-# What gets installed.
+# What gets installed. What goes wrong inside is caught (`catch_unwind`), so that typing goes on. With `panic = "abort"` the server would end instead.
 [profile.dist]
 inherits = "release"
 lto = "fat"
 codegen-units = 1
-panic = "abort"
 debug = 1

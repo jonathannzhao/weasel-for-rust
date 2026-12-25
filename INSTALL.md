@@ -33,7 +33,7 @@ cargo test --release --workspace
 |---|---|
 | `bash tests/parity/typing.sh 1 120` | 模拟一个人随机打字、选字、改字，跟官方 `rime.dll` 逐键比，应是 0 different |
 | `bash tests/parity/scenarios.sh` | 先打什么后打什么，该学会的学会没有 |
-| `bash tests/parity/fuzz.sh 25 1` | 神经拼音随机乱打 25 秒 |
+| `bash tests/parity/fuzz.sh 25 1` | AI 拼音随机乱打 25 秒 |
 | `bash tools/fetch.sh older`，再 `DIST=1 bash tests/parity/speed.sh` | 官方两个版本和这里的每键耗时，经过 Wine |
 | `bash tools/package.sh` | 打安装包，`work/package` 和发布用的 zip |
 | `bash tools/whole.sh` | 在 Wine 里装好官方版，再装我们的，部署、打字、升级、卸载，29 步 |
@@ -67,8 +67,8 @@ cargo test --release --workspace
 
 换成一本有 125 万条记录的用户词典，全部按键平均依次是 1852、791 和 6.0 微秒，最慢的一个键依次是 32、9 和不到 0.2 毫秒。那本词典是私人的，不公开。
 
-神经拼音每个键还要运行神经网络，不能套用这张表的倍数。同一台电脑上打 404 个公开的短语，一共 7658 个键，量三遍，一半的键不到 0.4 毫秒，
-100 个键里有 99 个不到 3.5 毫秒，最慢的用了 8.8 毫秒。慢的电脑上没有量过。
+AI 拼音每个键还要运行神经网络，不能套用这张表的倍数。同一台电脑上打 404 个公开的短语，一共 7658 个键，量三遍，一半的键不到 0.2 毫秒，
+100 个键里有 99 个不到 1.6 毫秒，最慢的用了 5.4 毫秒。慢的电脑上没有量过。
 
 自己量的时候，把 `tools/oracle` 编出来的 `oracle.exe` 和三个引擎的 `rime.dll` 拷到 Windows 上，轮流跑
 `oracle.exe bench --dll <引擎> --shared <data 文件夹> --user <用户文件夹> --keys tests/keys/bench.tsv --repeat <遍数>`。
@@ -89,8 +89,8 @@ cargo run --release -p typing-exam -- bank --dicts models/dicts --out models/exa
 
 | 命令 | 做什么 |
 |---|---|
-| `bash tests/parity/choice.sh 12000` | 朙月拼音、只换词库、神经拼音，同一套题。主页上“日常对话”那几行 |
-| `ENGLISH=<夹着英文的句子出的题> bash tests/parity/versus.sh 2500` | 朙月拼音和神经拼音，每次都打错一个字母，和夹着英文的句子。主页上“单字母误击”和“中英混输”两行 |
+| `bash tests/parity/choice.sh 12000` | 朙月拼音、只换词库、AI 拼音，同一套题。主页上“日常对话”那几行 |
+| `ENGLISH=<夹着英文的句子出的题> bash tests/parity/versus.sh 2500` | 朙月拼音和AI 拼音，每次都打错一个字母，和夹着英文的句子。主页上“单字母误击”和“中英混输”两行。随包的英文词表就是在 FineWeb 2 这些网页里数的，别拿同一批网页出题，成绩会虚高 |
 | `KIND=mixed BUDGETS=5 SEEDS="1 2 3" bash tests/parity/limits.sh 2500 "off=translator/choice/slips/most: 0" "on="` | 每个短语打错一个字母，不猜和猜；前面加 `HABIT=a` 就是每个词 |
 | `bash tests/parity/documents.sh make`，再 `bash tests/parity/documents.sh run final --ways none,text` | 前六成给它学，后四成拿来考 |
 
@@ -107,10 +107,11 @@ cargo run --release -p typing-exam -- bank --dicts models/dicts --out models/exa
 | 目录 | 内容 |
 |---|---|
 | `crates/rime-core` `rime-dict` `rime-config` `rime-opencc` `rime-userdb-io` `rime-levers` | 引擎，先读 [ENGINE.md](docs/ENGINE.md) |
-| `crates/word-choice` | 神经拼音怎样选词、怎样猜错字、怎样从文章里学 |
+| `crates/word-choice` | AI 拼音怎样选词、怎样猜错字、怎样从文章里学 |
 | `crates/ime-lm` | 小网络的推理，来历见 [MODEL.md](crates/ime-lm/MODEL.md) |
 | `crates/weasel-tsf` `weasel-ui` `weasel-ipc` `weasel-server` | 文字服务、候选窗、管道、算法服务 |
-| `crates/weasel-deployer` `weasel-setup` | 设定、部署、安装、把官方版的数据迁过来 |
+| `crates/doc-text` | 读 Word、PDF、LaTeX 这些文档里的字 |
+| `crates/weasel-deployer` `weasel-setup` | 设置窗口、部署、安装、把官方版的数据迁过来 |
 | `schemas/smart_pinyin` | 方案，每个设置的意思写在里面的 README |
 | `crates/rime-capi` | 按官方的 C 接口包一层 `rime.dll`，给测试用 |
 | `tools/oracle` | 驱动官方引擎，录下它对每个键的反应 |

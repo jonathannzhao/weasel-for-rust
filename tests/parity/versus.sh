@@ -8,7 +8,10 @@
 set -u
 n=${1:-2500}; seeds=${SEEDS:-1 2 3}
 export CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu RAYON_NUM_THREADS=1
-M=${MODELS:-$PWD/models}; E=${WORDS_FROM:-$M}; W=$PWD/work/versus; mkdir -p "$W/out"
+M=${MODELS:-$PWD/models}
+# the shipped list of English words was counted in the pages from which our own sentences are; see tools/typing-exam/even.sh
+E=${WORDS_FROM:-$M}; [ "${WORDS_FROM:-}${ENGLISH:-}" ] || [ ! -d "$M-even" ] || E=$M-even
+W=$PWD/work/versus; mkdir -p "$W/out"
 cargo build --release -q -p typing-exam 2>&1 | grep -E "^error" -A12 | head -40
 [ "${PIPESTATUS[0]}" = 0 ] || exit 1
 P=$CARGO_TARGET_DIR/$CARGO_BUILD_TARGET/release/typing-exam; model=vimeml-int8-2.ime

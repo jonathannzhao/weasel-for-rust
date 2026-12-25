@@ -3,21 +3,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! This machine: files, registry, text services, processes and windows.
 use crate::migrate::{self, Official, Outcome, Pause};
-use crate::options_dialog;
 use crate::plan::*;
 use crate::product::*;
 use crate::setup::{Answer, Choice, Host, Removed};
 use crate::system::{Gone, Result, System};
 use crate::text;
+use crate::welcome::{self, Waiting};
 use std::any::Any;
 use std::cell::Cell;
 use std::io::Write;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use weasel_deployer::{context, engine};
-use weasel_deployer::dialog::{self, Icon, message_box};
+use weasel_deployer::dialog::{Icon, message_box};
 use weasel_deployer::program::NamedMutex;
 use weasel_style::UiLang;
 use weasel_tsf::{ids, register};
@@ -524,12 +525,13 @@ impl Host for Desktop {
         }
     }
     fn choose(&self, initial: Choice, remove: &dyn Fn() -> Removed) -> Answer {
-        options_dialog::show(initial, remove, &|owner, folder| pick_folder(owner, folder).ok())
+        welcome::ask(UiLang::from_langid(unsafe { GetThreadUILanguage() }), initial, remove, &|owner, folder| pick_folder(owner, folder).ok())
     }
     fn busy(&self, text: &str) -> Box<dyn Any> {
         Box::new(BusyWindow::open(text))
     }
     fn keep_server_off(&self) -> Box<dyn Any> {
+        close_settings();
         // The text service looks for this mutex. Somebody else having it is as good.
         Box::new(NamedMutex::create(context::EXCLUSIVE_MUTEX))
     }
@@ -587,7 +589,8 @@ impl OfficialServer {
     }
 }
 
-fn official_servers() -> Vec<OfficialServer> {
+/// Processes of this name in the session of the user.
+fn processes(name: &str) -> Vec<u32> {
     let mut found = Vec::new();
     let session = |pid| {
         let mut id = 0;
@@ -600,19 +603,22 @@ fn official_servers() -> Vec<OfficialServer> {
         let mut p = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
         let mut next = Process32FirstW(*list, &mut p);
         while next.is_ok() {
-            let name = String::from_utf16_lossy(p.szExeFile.split(|&c| c == 0).next().unwrap_or_default());
-            if name.eq_ignore_ascii_case(OFFICIAL_SERVER_EXE) && session(p.th32ProcessID) == ours {
-                let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
-                let process = OpenProcess(access, false, p.th32ProcessID).ok().map(|h| Owned::new(h));
-                let server = OfficialServer { exe: process.as_ref().and_then(|h| image_of(**h)), process };
-                if server.is_alive() {
-                    found.push(server);
-                }
+            let exe = String::from_utf16_lossy(p.szExeFile.split(|&c| c == 0).next().unwrap_or_default());
+            if exe.eq_ignore_ascii_case(name) && session(p.th32ProcessID) == ours {
+                found.push(p.th32ProcessID);
             }
             next = Process32NextW(*list, &mut p);
         }
     }
     found
+}
+fn official_servers() -> Vec<OfficialServer> {
+    let one = |id: u32| {
+        let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+        let process = unsafe { OpenProcess(access, false, id).ok().map(|h| Owned::new(h)) };
+        OfficialServer { exe: process.as_ref().and_then(|h| image_of(**h)), process }
+    };
+    processes(OFFICIAL_SERVER_EXE).into_iter().map(one).filter(OfficialServer::is_alive).collect()
 }
 fn image_of(process: HANDLE) -> Option<PathBuf> {
     let mut buf = vec![0u16; 32768];
@@ -659,16 +665,84 @@ impl Drop for Resume {
     }
 }
 
-/// "Please wait", in a thread of its own because everything else here blocks. It also keeps
-/// this program in the foreground, so that the windows that follow do not open behind others.
+/// Ends the settings program, which keeps its own file and the mutex to itself. One of version 0.1 may be there since the
+/// computer was started, without a window that anybody could see: it was started with the wish to be hidden.
+fn close_settings() {
+    let running = deployers();
+    for p in &running {
+        let close = |window: HWND| unsafe { _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+        windows_of(p.id).into_iter().for_each(close);
+    }
+    // one without any window is building files, and that takes a while
+    let began = Instant::now();
+    for p in running {
+        let limit = if p.has_window { 3 } else { 60 };
+        while p.is_alive() && began.elapsed() < Duration::from_secs(limit) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if p.is_alive() {
+            log("the settings program did not end by itself");
+            unsafe {
+                let _ = TerminateProcess(*p.handle, 1);
+                WaitForSingleObject(*p.handle, 5000);
+            }
+        }
+    }
+}
+struct RunningDeployer {
+    id: u32,
+    handle: Owned<HANDLE>,
+    has_window: bool,
+}
+impl RunningDeployer {
+    fn is_alive(&self) -> bool {
+        unsafe { WaitForSingleObject(*self.handle, 0) == WAIT_TIMEOUT }
+    }
+}
+/// Our own, going by the folder; the official one has another name.
+fn deployers() -> Vec<RunningDeployer> {
+    let Some(folder) = context::installation_dir() else { return Vec::new() };
+    let exe = folder.join(DEPLOYER_EXE);
+    let same = |p: &PathBuf| p.to_string_lossy().eq_ignore_ascii_case(&exe.to_string_lossy());
+    let one = |id: u32| {
+        let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE | PROCESS_TERMINATE;
+        let handle = unsafe { Owned::new(OpenProcess(access, false, id).ok()?) };
+        image_of(*handle).filter(same)?;
+        Some(RunningDeployer { id, handle, has_window: !windows_of(id).is_empty() })
+    };
+    processes(DEPLOYER_EXE).into_iter().filter_map(one).collect()
+}
+fn windows_of(process: u32) -> Vec<HWND> {
+    unsafe extern "system" fn found(window: HWND, to: LPARAM) -> BOOL {
+        unsafe {
+            let (process, all) = &mut *(to.0 as *mut (u32, Vec<HWND>));
+            let mut owner = 0;
+            GetWindowThreadProcessId(window, Some(&mut owner));
+            // those of the input method and the like are there without the program knowing
+            let mut name = [0u16; 64];
+            let n = GetClassNameW(window, &mut name) as usize;
+            let name = String::from_utf16_lossy(&name[..n]);
+            if owner == *process && (name == "#32770" || name == context::WINDOW) {
+                all.push(window);
+            }
+            true.into()
+        }
+    }
+    let mut to = (process, Vec::new());
+    let _ = unsafe { EnumWindows(Some(found), LPARAM(&raw mut to as isize)) };
+    to.1
+}
+
+/// "Please wait", in a thread of its own because everything else here blocks. It also keeps this program in the foreground, so
+/// that the windows that follow do not open behind others.
 pub struct BusyWindow {
+    over: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
-    window: isize,
 }
 impl BusyWindow {
     pub fn open(text: &str) -> BusyWindow {
-        let (send, receive) = std::sync::mpsc::channel();
-        let text = text.to_string();
+        let over = Arc::new(AtomicBool::new(false));
+        let mut scene = Waiting { text: text.to_string(), over: over.clone() };
         let lang = unsafe { GetThreadUILanguage() };
         // a new thread would open its windows on the desktop the program was started on
         let desktop = unsafe { GetThreadDesktop(GetCurrentThreadId()) }.map(|d| d.0 as isize);
@@ -678,44 +752,17 @@ impl BusyWindow {
                 return;
             }
             weasel_deployer::windows_setup::prepare_thread(lang);
-            dialog::modal(None, &busy_template(&text, UiLang::from_langid(lang)), &BusyDialog(send));
+            let title = DISPLAY_NAME.get(UiLang::from_langid(lang));
+            weasel_ui::kit::run(&mut scene, weasel_ui::kit::Frame::Window, "WeaselRsWait", title, "zh-cn");
         });
-        BusyWindow { thread: Some(thread), window: receive.recv().unwrap_or_default() }
+        BusyWindow { over, thread: Some(thread) }
     }
 }
 impl Drop for BusyWindow {
     fn drop(&mut self) {
-        let window = HWND(self.window as *mut _);
-        let _ = unsafe { PostMessageW(Some(window), WM_BUSY_END, WPARAM(0), LPARAM(0)) };
+        self.over.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
-        }
-    }
-}
-const WM_BUSY_END: u32 = WM_APP + 2;
-pub const BUSY_BAR: u16 = 1100;
-
-pub fn busy_template(text: &str, lang: UiLang) -> dialog::Template {
-    dialog::Template::new(DISPLAY_NAME.get(lang), lang, 200, 50)
-        .label(text, dialog::STATIC, [12, 10, 176, 10])
-        .progress_bar(BUSY_BAR, [12, 28, 176, 8])
-}
-
-pub struct BusyDialog(pub std::sync::mpsc::Sender<isize>);
-impl dialog::Dialog for BusyDialog {
-    fn init(&self, dlg: HWND) {
-        const PBM_SETMARQUEE: u32 = WM_USER + 10;
-        dialog::send(dlg, BUSY_BAR, PBM_SETMARQUEE, 1, 0);
-        let _ = self.0.send(dlg.0 as isize);
-    }
-    fn message(&self, dlg: HWND, msg: u32, _wp: WPARAM, _lp: LPARAM) -> Option<isize> {
-        match msg {
-            WM_BUSY_END => {
-                dialog::end(dlg, dialog::OK_BUTTON);
-                Some(0)
-            }
-            WM_CLOSE => Some(0), // nothing here can be interrupted
-            _ => None,
         }
     }
 }

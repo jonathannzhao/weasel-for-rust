@@ -77,10 +77,16 @@ fn a_moment_of_waiting_is_forgotten_soon() {
 /// States that are kept: enough for the longest input that makes sense.
 const STATES: usize = 768;
 
+/// Threads that work on one key. A second one halves the longest keys, and sleeps between them.
+fn threads() -> usize {
+    let n = std::env::var("WLM_THREADS").ok().and_then(|n| n.parse().ok());
+    n.unwrap_or(if std::thread::available_parallelism().is_ok_and(|n| n.get() >= 4) { 2 } else { 1 })
+}
+
 /// Opens a model file.
 pub fn open_model(path: &Path) -> Result<Box<dyn LanguageModel>, String> {
     let model = Arc::new(Model::open(path)?);
-    Ok(Box::new(Tiny { scorer: Scorer::with_capacity(model, 1, STATES), states: Vec::new(), items: Vec::new(), pace: Pace::FIRST, reading: Pace::FIRST, cleared: 0 }))
+    Ok(Box::new(Tiny { scorer: Scorer::with_capacity(model, threads(), STATES), states: Vec::new(), items: Vec::new(), pace: Pace::FIRST, reading: Pace::FIRST, cleared: 0 }))
 }
 
 impl LanguageModel for Tiny {
@@ -119,6 +125,9 @@ impl LanguageModel for Tiny {
         self.scorer.make_room(&self.states);
         self.cleared += 1;
     }
+    fn room(&self) -> usize {
+        self.scorer.room()
+    }
     fn cleared(&self) -> usize {
         self.cleared
     }
@@ -139,6 +148,9 @@ impl LanguageModel for Tiny {
     }
     fn num_tokens(&self) -> usize {
         self.scorer.model().tokenizer().len()
+    }
+    fn fingerprint(&self) -> u64 {
+        self.scorer.model().tokenizer().fingerprint()
     }
     fn piece(&self, token: u32) -> &str {
         self.scorer.model().tokenizer().piece(token)

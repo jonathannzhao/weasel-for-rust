@@ -103,7 +103,7 @@ impl All {
         all
     }
     fn means(&mut self) -> Means<'_, &Spelled> {
-        Means { model: &mut self.model, beam: &self.beam, pieces: &self.pieces, habits: &self.habits, slips: &self.slips, haste: &[], words: self.words.as_ref(), spelling: &self.spelled }
+        Means { model: &mut self.model, beam: &self.beam, pieces: &self.pieces, habits: &self.habits, slips: &self.slips, haste: &[], words: self.words.as_ref(), spelling: &self.spelled, advised: false }
     }
     /// One step after another; it has to come to an end.
     fn follow(&mut self, g: &mut Guesser, letters: &[u8], bounds: Bounds, runs: usize) -> Vec<Guess> {

@@ -25,6 +25,8 @@ pub struct Shared {
     pub delay: AtomicU64,
     /// Answers without any content to mouse selections, like the original server.
     pub silent_select: AtomicBool,
+    /// Answers a call for the menu as if there were none.
+    pub no_menu: AtomicBool,
     pub log: Mutex<Vec<(u32, Request)>>,
     pub sessions: AtomicUsize,
 }
@@ -240,6 +242,7 @@ impl Handler for Engine {
                 }
                 Response::default()
             }
+            Request::Call(_) => Response { result: !self.shared.no_menu.load(Ordering::Relaxed) as u32, ..Default::default() },
             Request::HighlightCandidateOnCurrentPage(i) => {
                 if let Some((_, s)) = self.sessions.get_mut(&id) {
                     s.highlighted = i as usize;

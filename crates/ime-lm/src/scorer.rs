@@ -533,6 +533,11 @@ impl Scorer {
         if known { &self.probs[s * self.config.vocab..(s + 1) * self.config.vocab] } else { &[] }
     }
 
+    /// So many more hypotheses find a place.
+    pub fn room(&self) -> usize {
+        self.free.len()
+    }
+
     /// Drops all hypotheses except `keep` and what leads to them. For when `extend` finds the pool full.
     pub fn make_room(&mut self, keep: &[State]) {
         let mut kept = vec![false; self.nodes.len()];

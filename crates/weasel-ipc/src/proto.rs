@@ -88,6 +88,9 @@ pub enum Request {
     HighlightCandidateOnCurrentPage(u32),
     ChangePage { backward: bool },
     SetOption { name: String, value: bool },
+    /// Anything that is not about a key: a word that says what is wanted, and what belongs to it, with tabs in between. The answer
+    /// is in `Response::commit`, in the same way, a line for each thing. A server that does not know the word says nothing.
+    Call(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,6 +178,10 @@ impl Message {
                 w.str(&crate::types::w(name));
                 w.bool(*value);
             }
+            Request::Call(text) => {
+                w.u8(18);
+                w.str(&crate::types::w(text));
+            }
         }
     }
     pub fn decode(buf: &[u8]) -> Option<Message> {
@@ -213,6 +220,7 @@ impl Message {
                 let before = r.str().filter(|text| text.len() <= TextBefore::MAX)?;
                 Request::ProcessKeyEventAfter { key, before: TextBefore::new(&before) }
             }
+            18 => Request::Call(from_w(&r.str()?)),
             _ => return None,
         };
         Some(Message { session, request })

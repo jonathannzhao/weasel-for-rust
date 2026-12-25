@@ -34,12 +34,7 @@ pub trait Environment {
     fn launch_server(&self);
     /// Injects key presses (`true` = release) into the focused window.
     fn press_keys(&self, keys: &[(VIRTUAL_KEY, bool)]);
-    /// Opens a folder or a web page the way a double click would.
-    fn open(&self, target: &str);
     fn install_dir(&self) -> Option<PathBuf>;
-    fn user_dir(&self) -> PathBuf;
-    /// Tells the user about a problem with something he asked for in the menu.
-    fn complain(&self, message: &str);
     /// Without key events a text service is of no use, so activation fails if the framework does
     /// not take our key sink. It takes none from a service that a test has activated.
     fn can_do_without_key_sink(&self) -> bool {
@@ -111,23 +106,8 @@ impl Environment for System {
         unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
     }
 
-    fn open(&self, target: &str) {
-        unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL) };
-    }
-
     fn install_dir(&self) -> Option<PathBuf> {
         read_machine(REG_ROOT).filter(|s| !s.is_empty()).map(PathBuf::from)
-    }
-
-    fn user_dir(&self) -> PathBuf {
-        match read_string(HKEY_CURRENT_USER, "RimeUserDir", RRF_RT_REG_SZ).filter(|s| !s.is_empty()) {
-            Some(dir) => PathBuf::from(dir),
-            None => PathBuf::from(expand(DEFAULT_USER_DIR)),
-        }
-    }
-
-    fn complain(&self, message: &str) {
-        unsafe { MessageBoxW(None, &HSTRING::from(message), &HSTRING::from(DESCRIPTION), MB_ICONERROR | MB_OK) };
     }
 }
 

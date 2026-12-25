@@ -5,6 +5,7 @@
 export CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu
 M=${MODELS:-$PWD/models}; MODEL=${MODEL-vimeml-int8-2.ime}
 cargo build --release -q -p rime-capi --example smart 2>&1 | grep -E "^error" -A12 | head -60
+[ "${PIPESTATUS[0]}" = 0 ] || exit 1
 D=work/smart; S=$D/shared
 if [ ! -f $S/smart_pinyin.dict.yaml ] || ! cmp -s $M/dicts/smart_pinyin/smart_pinyin.dict.yaml $S/smart_pinyin.dict.yaml; then
   mkdir -p $S; cp -r testdata/shared19/. $S/

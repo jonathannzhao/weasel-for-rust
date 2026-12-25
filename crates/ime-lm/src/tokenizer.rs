@@ -123,6 +123,23 @@ impl Tokenizer {
         &self.text[start as usize..end as usize]
     }
 
+    /// What tells this tokenizer from any other: the pieces and their scores, not the weights of the network.
+    /// What has been counted of some texts depends on the tokenizer alone, so this is what a file of counts names.
+    pub fn fingerprint(&self) -> u64 {
+        let mix = |h: u64, v: u64| (h ^ v).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29) ^ h >> 31;
+        let mut h = 0x243f_6a88_85a3_08d3u64;
+        for &s in self.scores.iter() {
+            h = mix(h, s.to_bits() as u64);
+        }
+        for &t in self.types.iter() {
+            h = mix(h, t as u64);
+        }
+        for &b in self.text.as_bytes() {
+            h = mix(h, b as u64);
+        }
+        mix(h, self.types.len() as u64)
+    }
+
     /// Appends the tokens of `text`, without BOS.
     pub fn encode(&self, text: &str, out: &mut Vec<u32>) {
         let mut lattice = Lattice::default();

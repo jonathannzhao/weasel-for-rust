@@ -24,7 +24,7 @@ const MAX_CACHED: usize = 24;
 
 /// All four channels times `a` / 255, rounded.
 #[inline(always)]
-fn scale(c: u32, a: u32) -> u32 {
+pub(crate) fn scale(c: u32, a: u32) -> u32 {
     let rb = (c & 0x00ff_00ff) * a + 0x0080_0080;
     let rb = (rb + (rb >> 8 & 0x00ff_00ff)) >> 8 & 0x00ff_00ff;
     let ag = (c >> 8 & 0x00ff_00ff) * a + 0x0080_0080;
@@ -34,7 +34,7 @@ fn scale(c: u32, a: u32) -> u32 {
 
 /// Puts a premultiplied colour over another one.
 #[inline(always)]
-fn over(dst: u32, src: u32) -> u32 {
+pub(crate) fn over(dst: u32, src: u32) -> u32 {
     src.wrapping_add(scale(dst, 255 - (src >> 24)))
 }
 

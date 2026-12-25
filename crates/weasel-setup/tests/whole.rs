@@ -630,8 +630,8 @@ fn the_whole_package() {
         assert_eq!(text(user(REG_KEY), "Profile"), "hans");
         let menus = [UiLang::Hans, UiLang::Hant, UiLang::English].map(|l| at.start_menu.join(DISPLAY_NAME.get(l)));
         let links: usize = menus.iter().map(|d| m.files_in(d).len()).sum();
-        assert_eq!(links, 11);
-        "11 entries in the start menu".into()
+        assert_eq!(links, 5);
+        "5 entries in the start menu".into()
     });
     steps.step("text service registered", || {
         let class = format!(r"HKLM\SOFTWARE\Classes\CLSID\{}\InprocServer32", ids::braced(&ids::CLSID_TEXT_SERVICE));
@@ -742,10 +742,19 @@ fn the_whole_package() {
         assert!(begun().contains(&term), "{:?}", begun());
         let mut o = Ours::connect();
         assert_eq!(o.typed("lanmeiyaluji ").committed, term);
+        // another one, of another kind, while the server has the files of the first one open
+        let second = scratch.join("second.md");
+        std::fs::write(&second, "# 云朵邮局\n\n**云朵邮局**今天开门，我去云朵邮局寄信。云朵邮局的人说，明天云朵邮局不开。\n").unwrap();
+        assert_eq!(run(&deployer, &["/learn", &second.to_string_lossy()]), Some(0));
+        assert_eq!(Ours::connect().typed("yunduoyouju ").committed, "云朵邮局");
+        assert_eq!(Ours::connect().typed("lanmeiyaluji ").committed, term, "the first one is still known");
+        assert!(ours.join("build/my_texts.counts").exists());
+        assert!(!log_of(at, "weasel-rs").contains("counted now"), "the server had to count the texts itself");
+        std::fs::remove_file(ours.join("texts/second.md.txt")).unwrap();
         std::fs::remove_file(ours.join("texts/article.txt")).unwrap();
         assert_eq!(run(&deployer, &["/deploy"]), Some(0));
-        assert!(!begun().contains(&term) && !ours.join("my_texts.dict.yaml").exists() && !ours.join("build/my_texts.txt").exists());
-        "after a text about it, lanmei offers 蓝莓压路机; without the text nothing is left".into()
+        assert!(!begun().contains(&term) && !ours.join("my_texts.dict.yaml").exists() && !ours.join("build/my_texts.txt").exists() && !ours.join("build/my_texts.counts").exists());
+        "after a text about it, lanmei offers 蓝莓压路机, a second one in Markdown adds 云朵邮局; without them nothing is left".into()
     });
     steps.step("F4 goes back to the old one and forth again", || {
         let mut o = Ours::connect();
@@ -756,9 +765,33 @@ fn the_whole_package() {
         assert_eq!(Ours::connect().keys("xuexi ").committed, "學習", "a new window");
         // a word that only the old dictionary gets
         assert_eq!(o.keys("xingxing ").committed.chars().count(), 2);
-        assert_eq!(o.choose("神经拼音"), OWN_SCHEMA);
+        assert_eq!(o.choose("AI 拼音"), OWN_SCHEMA);
         assert_eq!((o.keys("nihao ").committed.as_str(), chosen(ours).as_str()), ("你好", OWN_SCHEMA));
-        "朙月拼音 and 神经拼音 by their names in the menu".into()
+        "朙月拼音 and AI 拼音 by their names in the menu".into()
+    });
+    steps.step("a damaged file does not end the server", || {
+        // The library that reads this kind of file gives up with a panic. That is caught, if the programs have been built for it.
+        let (folder, deployer) = (ours.join("opencc"), at.program.join(DEPLOYER_EXE));
+        let mut damaged = std::fs::read(at.program.join(r"data\opencc\TSCharacters.ocd2")).unwrap();
+        damaged[1126..1134].fill(0xff);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("d.ocd2"), damaged).unwrap();
+        std::fs::write(folder.join("t2s.json"), r#"{"conversion_chain":[{"dict":{"type":"ocd2","file":"d.ocd2"}}]}"#).unwrap();
+        assert_eq!(run(&deployer, &["/deploy"]), Some(0));
+        let mut o = Ours::connect();
+        assert_eq!(o.choose("朙月拼音"), "luna_pinyin");
+        assert_eq!(o.keys("xuexi").candidates[0], "學習", "nothing makes simplified characters of them any more");
+        assert_eq!(Ours::connect().keys("nihao").candidates[0], "你好", "the same server answers others");
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(run(&deployer, &["/deploy"]), Some(0));
+        // a new window begins with traditional characters in the old schema, see above
+        let mut o = Ours::connect();
+        assert_eq!(o.choose("AI 拼音"), OWN_SCHEMA);
+        assert_eq!(o.choose("朙月拼音"), "luna_pinyin");
+        assert_eq!(o.keys("xuexi").candidates[0], "学习");
+        o.key(0xff1b); // Escape
+        assert_eq!(o.choose("AI 拼音"), OWN_SCHEMA);
+        "t2s.json with damaged characters: typing goes on, only without the simplified ones, until it is gone".into()
     });
     let mut open = None;
     steps.step("typing into a program", || {
@@ -811,7 +844,7 @@ fn the_whole_package() {
         let mut o = Ours::connect();
         assert_eq!(o.keys("nihao").schema, "luna_pinyin", "what he has chosen, not what we would like");
         o.key(0xff1b); // escape
-        assert_eq!(o.choose("神经拼音"), OWN_SCHEMA);
+        assert_eq!(o.choose("AI 拼音"), OWN_SCHEMA);
         "files replaced; his list, his schema, his words and habits kept, nothing taken over twice".into()
     });
     steps.step("typing goes on in the open program", || {
@@ -1052,7 +1085,7 @@ fn how_fast_it_answers() {
     for other in std::env::split_paths(&std::env::var_os("WEASEL_OTHER_SERVERS").unwrap_or_default()) {
         builds.push((other.file_stem().unwrap().to_string_lossy().into_owned(), other));
     }
-    for (schema, name) in [(OWN_SCHEMA, "神经拼音"), ("luna_pinyin_simp", "朙月拼音·简化字")] {
+    for (schema, name) in [(OWN_SCHEMA, "AI 拼音"), ("luna_pinyin_simp", "朙月拼音·简化字")] {
         let mut times = vec![Vec::new(); builds.len()];
         for turn in 0..2 * builds.len() {
             // there and back, so that neither has the better place

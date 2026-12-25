@@ -294,7 +294,13 @@ impl Setup<'_> {
             if let Some((warning, _)) = warning {
                 self.host.message(warning.get(lang), text::INSTALLED.get(lang), Icon::Warning);
             }
-            self.done(text::INSTALLED_INFO, text::INSTALLED, code, self.about_data(&data));
+            let more = self.about_data(&data);
+            if more.is_some() {
+                self.done(text::INSTALLED_INFO, text::INSTALLED, code, more);
+            }
+            // The window tells that it is there better than words. Who has not given it anything to read sees where that goes.
+            let page = if self.sys.borrow().is_dir(&self.user_dir().join("texts")) { "/show look" } else { "/show learn" };
+            self.host.start(&self.at.program.join(DEPLOYER_EXE), page, false);
         }
         if all_data(&data) { DONE } else { DONE_WITHOUT_ALL_DATA }
     }

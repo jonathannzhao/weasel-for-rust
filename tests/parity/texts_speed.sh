@@ -14,7 +14,7 @@ one() { # name characters
   [ $2 = 0 ] || cut -f2 $M/exam/raw/long.tune.tsv | head -c $(($2 * 3)) | iconv -c -f utf-8 -t utf-8 | sed 's/\\n/\n/g' > $W/$1/texts/a.txt
 }
 rm -rf $W/none $W/book $W/library
-one none 0; one book 100000; one library 1500000
+one none 0; one book 100000; one library ${LIBRARY:-1500000}
 c=0
 for n in none book library; do
   echo "contestants: {smart: {title: $n, user: work/texts_speed/$n, words: none, shared: testdata/shared19, schema: smart_pinyin, files: [schemas/smart_pinyin/smart_pinyin.schema.yaml, $M/dicts/smart_pinyin, $M/vimeml-int8-2.ime], patch: {default: {schema_list: [{schema: smart_pinyin}]}, smart_pinyin: {translator/choice/model: vimeml-int8-2.ime, translator/choice/budget: ${BUDGET:-5}}}}}" > $W/$n.yaml

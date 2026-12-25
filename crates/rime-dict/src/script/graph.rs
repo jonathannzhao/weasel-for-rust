@@ -9,8 +9,12 @@
 //!
 //! The best path to the farthest vertex decides which spellings are allowed: if it needs no
 //! abbreviation, abbreviations are disregarded everywhere. That gives three *modes*.
+//!
+//! If wrong letters are to be corrected, everything is made anew for each input. A path that needs a correction is the
+//! worst of all, so corrections alone never rule out anything.
 use super::ScriptOptions;
 use crate::algebra::SpellingType;
+use crate::corrector;
 use crate::prism::{self, Prism};
 use smallvec::SmallVec;
 use std::rc::Rc;
@@ -143,6 +147,8 @@ pub(super) enum Readings {
     Strict(u32),
     /// The list made for completing this input.
     Own,
+    /// Several spellings, or one that was typed with wrong letters: see `Graph::mix`.
+    Mixed(u32),
 }
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Edge {
@@ -168,6 +174,8 @@ pub(super) struct Position {
 pub(super) struct Graph {
     pub spellings: Rc<Spellings>,
     options: Rc<ScriptOptions>,
+    /// Try the keys beside those that were typed as well.
+    corrects: bool,
     /// Longest edge seen, in letters.
     pub reach: usize,
     pub input: Vec<u8>,
@@ -175,6 +183,9 @@ pub(super) struct Graph {
     /// Edges by start: (end, readings), shorter first.
     pub outs: Vec<SmallVec<[(u32, Readings); 4]>>,
     own: Vec<Item>,
+    /// For `Readings::Mixed`.
+    mixed: Vec<Spell>,
+    mixed_items: Vec<Item>,
     /// Number of delimiters at the beginning, and altogether.
     leading: u32,
     pub delimiters: usize,
@@ -193,15 +204,18 @@ pub(super) struct Graph {
 }
 
 impl Graph {
-    pub fn new(spellings: Rc<Spellings>, options: Rc<ScriptOptions>) -> Graph {
+    pub fn new(spellings: Rc<Spellings>, options: Rc<ScriptOptions>, corrects: bool) -> Graph {
         let mut g = Graph {
             spellings,
             options,
+            corrects,
             reach: 1,
             input: Vec::new(),
             positions: Vec::new(),
             outs: Vec::new(),
             own: Vec::new(),
+            mixed: Vec::new(),
+            mixed_items: Vec::new(),
             leading: 0,
             delimiters: 0,
             completed: false,
@@ -221,6 +235,8 @@ impl Graph {
         self.positions.push(Position { vertex: NORMAL, affects: [u32::MAX; 2], ..Default::default() });
         self.outs.clear();
         self.outs.push(SmallVec::new());
+        self.mixed.clear();
+        self.mixed_items.clear();
         self.leading = 0;
         self.delimiters = 0;
         self.completed = false;
@@ -233,9 +249,10 @@ impl Graph {
     fn is_delimiter(&self, b: u8) -> bool {
         self.options.delimiters.as_bytes().contains(&b)
     }
-    /// Can edges be found letter by letter? These options make them depend on what follows.
+    /// Can edges be found letter by letter? The first two options make them depend on what follows; corrections do not,
+    /// but few people want them, and it is fast enough without.
     fn incremental(&self) -> bool {
-        !self.options.strict_spelling && self.options.canonicalizer.is_none()
+        !self.options.strict_spelling && self.options.canonicalizer.is_none() && !self.corrects
     }
     pub fn is_strict(&self) -> bool {
         self.options.strict_spelling
@@ -287,14 +304,21 @@ impl Graph {
         let range = match r {
             Readings::Spelling(s) => self.spellings.spells[s as usize].items[mode.min(1)],
             Readings::Strict(s) => self.spellings.spells[s as usize].normal,
-            Readings::Own => return &self.own,
+            _ => return self.made(r, mode),
         };
         self.spellings.get(range)
+    }
+    /// The same for those that were made for this input.
+    fn made(&self, r: Readings, mode: Mode) -> &[Item] {
+        let Readings::Mixed(i) = r else { return &self.own };
+        let range = self.mixed[i as usize].items[mode.min(1)];
+        &self.mixed_items[range.0 as usize..range.1 as usize]
     }
     /// Best type of an edge, corrections aside.
     pub fn best(&self, r: Readings) -> u8 {
         match r {
             Readings::Spelling(s) => self.spellings.spells[s as usize].best,
+            Readings::Mixed(i) => self.mixed[i as usize].best,
             _ => self.readings(r, 1).iter().filter(|i| !i.correction).map(|i| i.ty).min().unwrap_or(INVALID),
         }
     }
@@ -374,7 +398,7 @@ impl Graph {
         }
     }
     /// The straightforward way: from each vertex, find all spellings. For options under which
-    /// the reading of a letter depends on what comes after it.
+    /// the reading of a letter depends on what comes after it, and for corrections.
     fn rebuild(&mut self, input: &[u8]) {
         self.clear();
         self.input.extend_from_slice(input);
@@ -411,6 +435,10 @@ impl Graph {
                     }
                 }
             }
+            if self.corrects {
+                self.add_corrected(at, begin, &matches);
+                continue;
+            }
             for (s, len) in matches {
                 let mut end = begin + len;
                 while end < n && self.is_delimiter(input[end]) {
@@ -432,6 +460,80 @@ impl Graph {
         for p in &mut self.positions {
             p.affects = [0; 2]; // no conclusions are kept from one input to the next
         }
+    }
+    /// Adds the edges from a vertex if keys beside the right ones may have been hit. `exact` are the spellings without
+    /// such a mistake: numbers and lengths.
+    fn add_corrected(&mut self, at: usize, begin: usize, exact: &[(u32, usize)]) {
+        let (n, spellings) = (self.input.len(), self.spellings.clone());
+        // where it ends, which spelling, is it corrected
+        let mut matches: SmallVec<[(usize, u32, bool); 32]> = SmallVec::new();
+        let mut add = |s: u32, len: usize, corrected: bool| {
+            let mut end = begin + len;
+            matches.push((end, s, corrected));
+            while end < n && self.is_delimiter(self.input[end]) {
+                end += 1;
+                matches.push((end, s, corrected));
+            }
+        };
+        exact.iter().for_each(|&(s, len)| add(s, len, false));
+        // sic: a delimiter counts as a letter here, it is beside the semicolon
+        corrector::search(&spellings.prism, &self.input[begin..], |s, len| {
+            // sic: one syllable that is spelled like this as a whole is enough to let in all others, abbreviated or not
+            if !exact.contains(&(s, len)) && spellings.get(spellings.spells[s as usize].normal).iter().any(|i| !i.correction) {
+                add(s, len, !exact.iter().any(|e| e.0 == s));
+            }
+        });
+        matches.sort_by_key(|m| m.0); // stable: the exact ones stay in front
+        for same in matches.chunk_by(|a, b| a.0 == b.0) {
+            let end = same[0].0;
+            let whole = self.options.strict_spelling && at == 0 && end == n;
+            let r = match same {
+                [(_, s, false)] if whole => Readings::Strict(*s),
+                [(_, s, false)] => Readings::Spelling(*s),
+                _ => self.mix(same, whole),
+            };
+            if self.readings(r, 1).is_empty() {
+                continue;
+            }
+            if end < n && self.is_delimiter(self.input[end]) {
+                // as in `rebuild`
+                self.positions[end].edges.push(Edge { from: at as u32, readings: r });
+                self.positions[end].absorbed = true;
+            } else {
+                self.add_edge(at as u32, end as u32, r);
+            }
+        }
+    }
+    /// Makes one list of the readings of spellings that end at the same place. A syllable that several of them stand
+    /// for gets the penalty of the first one, and is a correction if that is one, but it has the best type of all.
+    fn mix(&mut self, spellings: &[(usize, u32, bool)], strict: bool) -> Readings {
+        let (all, factor) = (self.spellings.clone(), corrector::CREDIBILITY.exp());
+        let mut best = INVALID;
+        let mut list: SmallVec<[Item; 64]> = SmallVec::new();
+        for &(_, s, corrected) in spellings {
+            for &i in all.get(all.spells[s as usize].items[1]).iter().filter(|i| !strict || i.ty == NORMAL) {
+                if corrected {
+                    list.push(Item { correction: true, credibility: corrector::CREDIBILITY, factor, ..i });
+                } else {
+                    // the types of corrections do not make the path any better
+                    best = if i.correction { best } else { best.min(i.ty) };
+                    list.push(i);
+                }
+            }
+        }
+        list.sort_by_key(|i| i.id); // stable
+        list.dedup_by(|i, first| {
+            let same = i.id == first.id;
+            first.ty = if same { first.ty.min(i.ty) } else { first.ty };
+            same
+        });
+        let from = self.mixed_items.len() as u32;
+        self.mixed_items.extend(list.iter().filter(|i| i.ty <= FUZZY || i.correction).copied());
+        let first = (from, self.mixed_items.len() as u32);
+        self.mixed_items.extend_from_slice(&list);
+        let any = (first.1, self.mixed_items.len() as u32);
+        self.mixed.push(Spell { items: [first, any], best, ..Default::default() });
+        Readings::Mixed(self.mixed.len() as u32 - 1)
     }
     /// Sets the input and finds out which vertices and edges count.
     pub fn set_input(&mut self, input: &[u8]) {
@@ -632,5 +734,81 @@ impl Graph {
             at = e;
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::algebra::{Projection, Script};
+
+    /// Of syllables in alphabetical order.
+    fn graph(syllables: &[&str], rules: &[&str], strict_spelling: bool, corrects: bool) -> Graph {
+        let mut s = Script::from_syllables(syllables.iter().copied());
+        Projection::load(rules.iter().copied()).unwrap().apply_script(&mut s);
+        let prism = Prism::from_bytes(&Prism::build(&s, [1, 2])).unwrap();
+        let (delimiters, exclude) = (" '".into(), Default::default());
+        let options = ScriptOptions { delimiters, enable_completion: true, strict_spelling, canonicalizer: None, exclude };
+        Graph::new(Rc::new(Spellings::new(Rc::new(prism), syllables.len())), Rc::new(options), corrects)
+    }
+    /// What can be read from one position to another: syllable, type, is it corrected.
+    fn read(g: &Graph, from: usize, to: usize) -> Vec<(u32, u8, bool)> {
+        let edges = g.outs[from].iter().filter(|o| o.0 as usize == to && g.good(from) && g.good(to));
+        edges.flat_map(|o| g.readings(o.1, g.mode)).map(|i| (i.id, i.ty, i.correction)).collect()
+    }
+    const ABBREVIATE: &str = "abbrev/^([a-z]).+$/$1/";
+
+    #[test]
+    fn corrections_are_additions() {
+        let names = ["a", "an", "sa", "si"];
+        let mut g = graph(&names, &[ABBREVIATE], false, false);
+        g.set_input(b"s");
+        assert_eq!((read(&g, 0, 1), g.has_corrections(1)), (vec![(2, ABBREVIATION, false), (3, ABBREVIATION, false)], false));
+        // "a" is beside "s" and a syllable as it is, so it is tried; and then it may be the beginning of "an" as well
+        let mut g = graph(&names, &[ABBREVIATE], false, true);
+        g.set_input(b"s");
+        let all = vec![(0, NORMAL, true), (1, ABBREVIATION, true), (2, ABBREVIATION, false), (3, ABBREVIATION, false)];
+        assert_eq!((read(&g, 0, 1), g.mode), (all.clone(), 1));
+        assert!(g.has_corrections(1) && g.is_correction(&[0], 1) && !g.is_correction(&[2], 1));
+        // "sb" was meant to be "an"; nothing but a correction leads to the end, so everything is allowed
+        g.set_input(b"sasb");
+        assert_eq!((read(&g, 0, 2), read(&g, 2, 4), g.mode), (vec![(2, NORMAL, false)], vec![(1, NORMAL, true)], 2));
+        assert_eq!(read(&g, 0, 1), all);
+        // whole syllables lead to the end: no abbreviations, and what follows a correction only is gone with them
+        g.set_input(b"sasa");
+        assert_eq!((read(&g, 0, 1), read(&g, 2, 4), g.mode), (vec![], vec![(2, NORMAL, false)], 0));
+        g.set_input(b"");
+        assert_eq!((g.outs.len(), g.interpreted(), g.mixed.len() + g.mixed_items.len()), (1, 0, 0));
+        // but where a whole syllable ends as well, corrections stay, the abbreviated ones too
+        let mut g = graph(&["a", "an", "s", "sa"], &[ABBREVIATE], false, true);
+        g.set_input(b"s");
+        assert_eq!((read(&g, 0, 1), g.mode), (vec![(0, NORMAL, true), (1, ABBREVIATION, true), (2, NORMAL, false)], 0));
+    }
+    #[test]
+    fn the_first_spelling_decides_and_the_best_type_counts() {
+        // "d" stands for "da", and so does "s" beside it, as a whole
+        let mut g = graph(&["da"], &["derive/^da$/s/", ABBREVIATE], false, true);
+        g.set_input(b"d");
+        assert_eq!((read(&g, 0, 1), g.positions[1].vertex, g.mode), (vec![(0, NORMAL, false)], ABBREVIATION, 1));
+        g.set_input(b"f");
+        // "f" is nothing itself; "d" beside it is only an abbreviation, which is not tried
+        assert_eq!(g.interpreted(), 0);
+        g.set_input(b"a");
+        assert_eq!((read(&g, 0, 1), g.positions[1].vertex, g.mode), (vec![(0, NORMAL, true)], INVALID, 2));
+        assert_eq!(g.readings(g.outs[0][0].1, 0)[0].credibility, corrector::CREDIBILITY);
+        // abbreviated for all of the input: only the correction is left
+        let mut g = graph(&["da"], &["derive/^da$/s/", ABBREVIATE], true, true);
+        g.set_input(b"d");
+        assert_eq!((read(&g, 0, 1), g.mode), (vec![(0, NORMAL, true)], 2));
+    }
+    #[test]
+    fn a_delimiter_may_be_a_wrong_letter() {
+        let mut g = graph(&["a", "x;", "xa"], &[ABBREVIATE], false, true);
+        g.set_input(b"x'a");
+        // "x" with the delimiter after it, and "x;"
+        assert_eq!(read(&g, 0, 2), [(1, NORMAL, false), (2, ABBREVIATION, false)]);
+        assert_eq!((read(&g, 0, 1), read(&g, 2, 3), g.interpreted()), (vec![], vec![(0, NORMAL, false)], 3));
+        g.set_input(b"x''a");
+        assert_eq!((read(&g, 0, 3), read(&g, 0, 2)), (vec![(1, NORMAL, false), (2, ABBREVIATION, false)], vec![]));
     }
 }
