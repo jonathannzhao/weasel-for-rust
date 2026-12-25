@@ -110,6 +110,7 @@ cargo run --release -p typing-exam -- bank --dicts models/dicts --out models/exa
 | `crates/word-choice` | AI 拼音怎样选词、怎样猜错字、怎样从文章里学 |
 | `crates/ime-lm` | 小网络的推理，来历见 [MODEL.md](crates/ime-lm/MODEL.md) |
 | `crates/weasel-tsf` `weasel-ui` `weasel-ipc` `weasel-server` | 文字服务、候选窗、管道、算法服务 |
+| `crates/win7-compat` | Windows 7 SP1 运行时按需分派导入垫片（Windows 10 / 11 零开销直通） |
 | `crates/doc-text` | 读 Word、PDF、LaTeX 这些文档里的字 |
 | `crates/weasel-deployer` `weasel-setup` | 设置窗口、部署、安装、把官方版的数据迁过来 |
 | `schemas/smart_pinyin` | 方案，每个设置的意思写在里面的 README |

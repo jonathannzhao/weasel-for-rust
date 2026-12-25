@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 weasel-ipc = { path = "../weasel-ipc" }
 weasel-ui = { path = "../weasel-ui", optional = true }
+win7-compat = { path = "../win7-compat", optional = true }
 windows = { version = "0.101", features = [
   "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Environment", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Registry",
@@ -22,10 +23,13 @@ windows = { version = "0.101", features = [
 windows-core = "0.101"
 
 [features]
-default = ["ui"]
+default = ["ui", "win7-shims"]
 # Show candidates through crates/weasel-ui. Without it they are only offered to applications
 # that draw them themselves, which is all a program needs that only wants `register`.
 ui = ["dep:weasel-ui"]
+# Embed Win7 import-table shims in the TSF DLL; crates linking `weasel-tsf` only as an rlib
+# disable this feature and install their own shims once.
+win7-shims = ["dep:win7-compat"]
 
 [dev-dependencies]
 windows = { version = "0.101", features = ["Win32_System_StationsAndDesktops", "Win32_UI_Controls", "Win32_UI_Controls_RichEdit"] }

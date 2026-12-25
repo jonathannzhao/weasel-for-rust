@@ -12,7 +12,7 @@ assignees: ''
 
 **操作系统信息**
  - Windows 版本：运行 winver.exe 可以看到，如 Windows 11 24H2 26100.1
- - Rust 小狼毫版本：如 0.2.2
+ - Rust 小狼毫版本：如 0.2.3
 
 **描述遇到的问题**
 

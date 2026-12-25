@@ -6,6 +6,7 @@
 /// A key press consists of many small allocations; the heap of Windows is slow at that.
 #[global_allocator]
 static ALLOCATOR: fast_alloc::FastAlloc = fast_alloc::FastAlloc;
+win7_compat::install!();
 
 fn main() -> std::process::ExitCode {
     weasel_server::main()

@@ -30,6 +30,7 @@ mod sys;
 mod text;
 mod ui;
 
+pub use sys::load_system_library;
 pub use ui::{Ui, UiEvent};
 
 #[cfg(test)]

@@ -134,17 +134,21 @@ fn security_descriptor() -> io::Result<PSECURITY_DESCRIPTOR> {
         let len = (0..).take_while(|&i| *sid.add(i) != 0).count();
         let sid_text = from_w(std::slice::from_raw_parts(sid, len));
         LocalFree(sid as *mut _);
-        let sddl: Vec<u16> = format!("S:(ML;;NW;;;LW)D:(A;;FA;;;SY)(A;;FA;;;{sid_text})(A;;FA;;;AC)")
-            .encode_utf16()
-            .chain([0])
-            .collect();
         let mut sd = null_mut();
-        if ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut())
-            == 0
-        {
-            return Err(io::Error::last_os_error());
+        // AppContainer ("AC", S-1-15-2-1) was added in Windows 8; fall back to SYSTEM + user + low integrity on Windows 7.
+        let sddls = [
+            format!("S:(ML;;NW;;;LW)D:(A;;FA;;;SY)(A;;FA;;;{sid_text})(A;;FA;;;AC)"),
+            format!("S:(ML;;NW;;;LW)D:(A;;FA;;;SY)(A;;FA;;;{sid_text})"),
+        ];
+        for text in &sddls {
+            let sddl: Vec<u16> = text.encode_utf16().chain([0]).collect();
+            if ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, null_mut())
+                != 0
+            {
+                return Ok(sd);
+            }
         }
-        Ok(sd)
+        Err(io::Error::last_os_error())
     }
 }
 

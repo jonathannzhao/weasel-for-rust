@@ -16,14 +16,16 @@ use std::time::{Duration, Instant};
 use weasel_ipc::server::PipeServer;
 use weasel_ipc::{Client, Request};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::Recovery::{REGISTER_APPLICATION_RESTART_FLAGS, RegisterApplicationRestart};
 use windows::Win32::System::Threading::{
-    GetCurrentThread, SetThreadInformation, SetThreadPriority, THREAD_POWER_THROTTLING_CURRENT_VERSION,
+    GetCurrentThread, SetThreadPriority, THREAD_POWER_THROTTLING_CURRENT_VERSION,
     THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE, THREAD_PRIORITY_ABOVE_NORMAL,
     ThreadPowerThrottling,
 };
 use windows::Win32::UI::Input::Ime::ImmDisableIME;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::core::{s, w};
 
 /// An earlier instance writes the user's dictionaries before it goes.
 const PREDECESSOR_TIMEOUT: Duration = Duration::from_secs(10);
@@ -239,8 +241,20 @@ fn hurry() {
     unsafe {
         let thread = GetCurrentThread();
         let _ = SetThreadPriority(thread, THREAD_PRIORITY_ABOVE_NORMAL);
-        // unknown to Windows 10 before 1709, which does not throttle either
-        let _ = SetThreadInformation(thread, ThreadPowerThrottling, (&raw const full_speed).cast(), size);
+        // Dynamically resolved: SetThreadInformation was added in Windows 8 and
+        // ThreadPowerThrottling in Windows 10 1709 (earlier versions do not throttle).
+        type SetThreadInfoFn = unsafe extern "system" fn(
+            windows::Win32::Foundation::HANDLE,
+            windows::Win32::System::Threading::THREAD_INFORMATION_CLASS,
+            *const std::ffi::c_void,
+            u32,
+        ) -> windows::core::BOOL;
+        if let Ok(k32) = GetModuleHandleW(w!("kernel32.dll"))
+            && let Some(proc) = GetProcAddress(k32, s!("SetThreadInformation"))
+        {
+            let set_info: SetThreadInfoFn = std::mem::transmute(proc);
+            let _ = set_info(thread, ThreadPowerThrottling, (&raw const full_speed).cast(), size);
+        }
     }
 }
 

@@ -3,7 +3,7 @@ resolver = "2"
 members = ["tools/oracle", "tools/typing-exam", "tools/dict-import", "crates/*"]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 
 # Fast to build; used for tests.

@@ -21,9 +21,10 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE, DWRITE_FACTORY_TYPE_SHARED, DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT,
     DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT, DWRITE_FONT_STRETCH, DWRITE_FONT_STYLE,
     DWRITE_FONT_WEIGHT, DWRITE_LINE_SPACING_METHOD_UNIFORM, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
-    DWRITE_READING_DIRECTION_TOP_TO_BOTTOM, DWRITE_TEXT_METRICS, DWRITE_UNICODE_RANGE,
-    DWRITE_WORD_WRAPPING, DWRITE_WORD_WRAPPING_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
-    DWRITE_WORD_WRAPPING_WHOLE_WORD, IDWriteFactory2, IDWriteTextFormat1, IDWriteTextLayout,
+    DWRITE_READING_DIRECTION_TOP_TO_BOTTOM, DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE,
+    DWRITE_UNICODE_RANGE, DWRITE_WORD_WRAPPING, DWRITE_WORD_WRAPPING_CHARACTER,
+    DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WHOLE_WORD, IDWriteFactory, IDWriteFactory2,
+    IDWriteTextFormat, IDWriteTextFormat1, IDWriteTextLayout,
 };
 use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, Result, w};
 
@@ -64,7 +65,10 @@ struct Format {
     key: FormatKey,
     /// Distinguishes texts made with different formats; never reused.
     id: u32,
-    object: IDWriteTextFormat1,
+    object: IDWriteTextFormat,
+    /// Extra per-range families applied directly on layouts when DirectWrite 2 font fallback
+    /// is unavailable (Windows 7).
+    extra_families: Vec<font::Family>,
 }
 
 struct Entry {
@@ -99,12 +103,14 @@ impl Hasher for NoHash {
 pub struct TextEngine {
     /// None only on systems without a usable DirectWrite; the window then has boxes of plausible
     /// size, but no letters.
-    factory: Option<IDWriteFactory2>,
+    factory: Option<IDWriteFactory>,
+    /// Present on Windows 8.1, 10, and 11; absent on Windows 7.
+    factory2: Option<IDWriteFactory2>,
     basis: Basis,
     points: Points,
     formats: Vec<Format>,
     /// Format in use for each `Font`.
-    current: [Option<(u32, IDWriteTextFormat1)>; 4],
+    current: [Option<(u32, IDWriteTextFormat)>; 4],
     next_id: u32,
     texts: HashMap<u64, Entry, BuildHasherDefault<NoHash>>,
     /// Bytes of ink in `texts`, or a little more than that.
@@ -114,7 +120,7 @@ pub struct TextEngine {
     color_text: ColorText,
 }
 
-pub fn create_factory() -> Result<IDWriteFactory2> {
+pub fn create_factory() -> Result<IDWriteFactory> {
     type Create = unsafe extern "system" fn(
         DWRITE_FACTORY_TYPE,
         *const GUID,
@@ -123,11 +129,10 @@ pub fn create_factory() -> Result<IDWriteFactory2> {
     let f = crate::sys::system_proc(w!("dwrite.dll"), c"DWriteCreateFactory")
         .ok_or_else(windows::core::Error::from_thread)?;
     let mut out = None;
-    // SAFETY: documented signature; the interface asked for arrives as IUnknown and is
-    // converted by QueryInterface.
+    // SAFETY: documented signature; base IDWriteFactory works on Windows 7 RTM through 11.
     unsafe {
         let f: Create = std::mem::transmute(f);
-        f(DWRITE_FACTORY_TYPE_SHARED, &IDWriteFactory2::IID, &mut out).ok()?;
+        f(DWRITE_FACTORY_TYPE_SHARED, &IDWriteFactory::IID, &mut out).ok()?;
     }
     out.ok_or_else(windows::core::Error::empty)?.cast()
 }
@@ -135,10 +140,12 @@ pub fn create_factory() -> Result<IDWriteFactory2> {
 impl TextEngine {
     pub fn new() -> Self {
         let factory = create_factory().ok();
+        let factory2 = factory.as_ref().and_then(|f| f.cast::<IDWriteFactory2>().ok());
         TextEngine {
             rasterizer: factory.as_ref().and_then(|f| Rasterizer::new(f).ok()),
             color_text: ColorText::default(),
             factory,
+            factory2,
             basis: Basis::default(),
             points: Points::default(),
             formats: Vec::new(),
@@ -213,20 +220,25 @@ impl TextEngine {
         ];
     }
 
-    fn format(&mut self, key: FormatKey) -> Option<(u32, IDWriteTextFormat1)> {
+    fn format(&mut self, key: FormatKey) -> Option<(u32, IDWriteTextFormat)> {
         if let Some(f) = self.formats.iter().find(|f| f.key == key) {
             return Some((f.id, f.object.clone()));
         }
-        let object = self.create_format(&key)?;
+        let (object, extra_families) = self.create_format(&key)?;
         if self.formats.len() >= MAX_FORMATS {
             self.formats.remove(0);
         }
         self.next_id += 1;
-        self.formats.push(Format { key, id: self.next_id, object: object.clone() });
+        self.formats.push(Format {
+            key,
+            id: self.next_id,
+            object: object.clone(),
+            extra_families,
+        });
         Some((self.next_id, object))
     }
 
-    fn create_format(&self, key: &FormatKey) -> Option<IDWriteTextFormat1> {
+    fn create_format(&self, key: &FormatKey) -> Option<(IDWriteTextFormat, Vec<font::Family>)> {
         let b = &self.basis;
         let face = [&b.face, &b.label_face, &b.comment_face][key.face as usize];
         if key.point <= 0 || face.is_empty() {
@@ -234,14 +246,60 @@ impl TextEngine {
         }
         let face = font::parse(&String::from_utf16_lossy(face));
         let factory = self.factory.as_ref()?;
-        let build = || -> Result<IDWriteTextFormat1> {
+        let build = || -> Result<(IDWriteTextFormat, Vec<font::Family>)> {
             unsafe {
                 let scale = self.font_scale();
-                // A family that does not exist sends every character through the fallback
-                // list, which is where the fonts of the user are.
-                let format: IDWriteTextFormat1 = factory
-                    .CreateTextFormat(
-                        w!("_InvalidFontName_"),
+                let mut extra_families = Vec::new();
+                let format: IDWriteTextFormat = if let Some(factory2) = &self.factory2 {
+                    // Windows 8.1/10/11: a family that does not exist sends every character
+                    // through the fallback list, which is where the fonts of the user are.
+                    let format: IDWriteTextFormat1 = factory2
+                        .CreateTextFormat(
+                            w!("_InvalidFontName_"),
+                            None,
+                            DWRITE_FONT_WEIGHT(face.weight),
+                            DWRITE_FONT_STYLE(face.style),
+                            DWRITE_FONT_STRETCH(face.stretch),
+                            key.point as f32 * scale,
+                            w!(""),
+                        )?
+                        .cast()?;
+                    let builder = factory2.CreateFontFallbackBuilder()?;
+                    for family in &face.families {
+                        let range = DWRITE_UNICODE_RANGE { first: family.first, last: family.last };
+                        let name = HSTRING::from(&family.name);
+                        // A family DirectWrite refuses is a typing mistake in the configuration;
+                        // the remaining ones still apply.
+                        let _ = builder.AddMapping(
+                            &[range],
+                            &[name.as_ptr()],
+                            None,
+                            PCWSTR::null(),
+                            PCWSTR::null(),
+                            1.0,
+                        );
+                    }
+                    // Without the fonts of the system those of the user still work.
+                    if let Ok(system) = factory2.GetSystemFontFallback() {
+                        let _ = builder.AddMappings(&system);
+                    }
+                    format.SetFontFallback(&builder.CreateFontFallback()?)?;
+                    format.cast()?
+                } else {
+                    // Windows 7: IDWriteFactory2 / IDWriteFontFallback do not exist, so name the
+                    // primary configured family directly and apply secondary ranges on the layout.
+                    let primary = face
+                        .families
+                        .iter()
+                        .find(|f| f.first == 0 && f.last >= 0xffff)
+                        .or_else(|| face.families.first())
+                        .map(|f| f.name.as_str())
+                        .unwrap_or("Microsoft YaHei");
+                    if face.families.len() > 1 {
+                        extra_families = face.families.clone();
+                    }
+                    factory.CreateTextFormat(
+                        &HSTRING::from(primary),
                         None,
                         DWRITE_FONT_WEIGHT(face.weight),
                         DWRITE_FONT_STYLE(face.style),
@@ -249,36 +307,19 @@ impl TextEngine {
                         key.point as f32 * scale,
                         w!(""),
                     )?
-                    .cast()?;
+                };
                 format.SetWordWrapping(key.wrapping)?;
-                let builder = factory.CreateFontFallbackBuilder()?;
-                for family in &face.families {
-                    let range = DWRITE_UNICODE_RANGE { first: family.first, last: family.last };
-                    let name = HSTRING::from(&family.name);
-                    // A family DirectWrite refuses is a typing mistake in the configuration;
-                    // the remaining ones still apply.
-                    let _ = builder.AddMapping(
-                        &[range],
-                        &[name.as_ptr()],
-                        None,
-                        PCWSTR::null(),
-                        PCWSTR::null(),
-                        1.0,
-                    );
-                }
-                // Without the fonts of the system those of the user still work.
-                if let Ok(system) = factory.GetSystemFontFallback() {
-                    let _ = builder.AddMappings(&system);
-                }
-                format.SetFontFallback(&builder.CreateFontFallback()?)?;
                 if b.vertical {
                     // The reading direction comes first: DirectWrite refuses parallel ones.
-                    format.SetReadingDirection(DWRITE_READING_DIRECTION_TOP_TO_BOTTOM)?;
-                    format.SetFlowDirection(if b.left_to_right {
-                        DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT
-                    } else {
-                        DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT
-                    })?;
+                    // Top-to-bottom requires Win7 Platform Update or Win8+; ignore failure on
+                    // unpatched Win7 RTM so text still renders.
+                    if format.SetReadingDirection(DWRITE_READING_DIRECTION_TOP_TO_BOTTOM).is_ok() {
+                        let _ = format.SetFlowDirection(if b.left_to_right {
+                            DWRITE_FLOW_DIRECTION_LEFT_TO_RIGHT
+                        } else {
+                            DWRITE_FLOW_DIRECTION_RIGHT_TO_LEFT
+                        });
+                    }
                 }
                 format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
                 if b.linespacing != 0 && b.baseline != 0 {
@@ -291,7 +332,7 @@ impl TextEngine {
                         key.point as f32 * baseline,
                     )?;
                 }
-                Ok(format)
+                Ok((format, extra_families))
             }
         };
         build().ok()
@@ -302,12 +343,21 @@ impl TextEngine {
         let (id, format) = self.current[font as usize].as_ref()?;
         let factory = self.factory.as_ref()?;
         let b = &self.basis;
+        let extra = self
+            .formats
+            .iter()
+            .find(|f| f.id == *id)
+            .map(|f| f.extra_families.as_slice())
+            .unwrap_or(&[]);
         let make = || -> Result<Entry> {
             unsafe {
                 // The limits are not scaled by the DPI here, while the layouts scale them.
                 let (max_w, max_h) = (b.max_width as f32, b.max_height as f32);
                 let (w, h) = if b.vertical { (0.0, max_h) } else { (max_w, 0.0) };
                 let object = factory.CreateTextLayout(text, format, w, h)?;
+                if !extra.is_empty() {
+                    apply_range_families(&object, text, extra);
+                }
                 let mut m = DWRITE_TEXT_METRICS::default();
                 object.GetMetrics(&mut m)?;
                 let mut size = Size {
@@ -504,6 +554,56 @@ impl Measure for TextEngine {
     }
     fn set_points(&mut self, points: Points) {
         self.select_formats(points);
+    }
+}
+
+/// On Windows 7 (without IDWriteFontFallback), apply explicit Unicode-range font families
+/// directly onto the layout.
+fn apply_range_families(layout: &IDWriteTextLayout, text: &[u16], families: &[font::Family]) {
+    let mut i = 0;
+    while i < text.len() {
+        let (cp, step) = if (0xD800..=0xDBFF).contains(&text[i])
+            && i + 1 < text.len()
+            && (0xDC00..=0xDFFF).contains(&text[i + 1])
+        {
+            let hi = u32::from(text[i] - 0xD800);
+            let lo = u32::from(text[i + 1] - 0xDC00);
+            (0x10000 + (hi << 10) + lo, 2)
+        } else {
+            (u32::from(text[i]), 1)
+        };
+        if let Some(fam) = families.iter().find(|f| cp >= f.first && cp <= f.last) {
+            let start = i;
+            let mut end = i + step;
+            while end < text.len() {
+                let (next_cp, next_step) = if (0xD800..=0xDBFF).contains(&text[end])
+                    && end + 1 < text.len()
+                    && (0xDC00..=0xDFFF).contains(&text[end + 1])
+                {
+                    let hi = u32::from(text[end] - 0xD800);
+                    let lo = u32::from(text[end + 1] - 0xDC00);
+                    (0x10000 + (hi << 10) + lo, 2)
+                } else {
+                    (u32::from(text[end]), 1)
+                };
+                let same = families
+                    .iter()
+                    .find(|f| next_cp >= f.first && next_cp <= f.last)
+                    .is_some_and(|f| f.name == fam.name);
+                if !same {
+                    break;
+                }
+                end += next_step;
+            }
+            let range = DWRITE_TEXT_RANGE {
+                startPosition: start as u32,
+                length: (end - start) as u32,
+            };
+            let _ = unsafe { layout.SetFontFamilyName(&HSTRING::from(&fam.name), range) };
+            i = end;
+        } else {
+            i += step;
+        }
     }
 }
 

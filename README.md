@@ -6,7 +6,7 @@
 
 用 Rust 重写的 Windows 开源中文输入法，承袭 Rime 架构与全部输入方案，内核提速 **69 倍**，并内置纯本地上下文神经选词。
 
-Windows 10 / 11 (x64) · 纯本地运算 · 零遥测 · 基于 Rime 小狼毫
+Windows 7 SP1 / 10 / 11 (x64) · 纯本地运算 · 零遥测 · 基于 Rime 小狼毫
 
 Weasel for Rust is an open-source Chinese input method (IME) for Windows, a Rust rewrite of Rime's Weasel and librime.
 
@@ -29,7 +29,7 @@ Windows 11（i7-12700H）真机实测 · 公开语料评测
 | 特性 | 核心算法与实现改进 | 实测效果 |
 |---|---|---|
 | **原生引擎提速** | 以增量音节图与前缀自动机缓存取代逐键全串重算；用户词库改用内存映射快照加追加日志；自研线程本地小对象内存池（40 ns → 2 ns）。 | 空词库 **69×**、125 万词库 **131×**；156 万键 0 差异 |
-| **上下文神经选词** | 2000 万参数模型（Voltline 2026）经 GPTQ INT8 量化（Frantar et al. 2022）至 30.4 MB（FP32 首选一致 99.29%），配手写 AVX2/VNNI 核、前缀树 KV 缓存与 5 ms 熔断束搜索，只在读音相符的字里选（Tan et al. 2022）。 | 短语首选 **53.4% → 78.3%**，单字翻页降 **75%** |
+| **上下文神经选词** | 2000 万参数模型（Voltline 2026）经 GPTQ INT8 量化（Frantar et al. 2022）至 30.4 MB（FP32 首选一致 99.29%），配五档手写向量核（AVX-VNNI / AVX-512 VNNI / AVX2 / SSE4.1）、前缀树 KV 缓存与 5 ms 熔断束搜索，只在读音相符的字里选（Tan et al. 2022）。 | 短语首选 **53.4% → 78.3%**，单字翻页降 **75%** |
 | **自适应拼写纠错** | 将漏击、多击、错键、颠倒编辑图与语言模型联合打分（Zheng, Li, and Sun 2011），融合键位距离（Zheng et al. 2011）、按键间隔时序（Dhakal et al. 2018）及分层贝叶斯个人误击自适应。 | 单字母误击 **12.9% → 71.6%**；洁净误触发仅 0.09% |
 | **中英免切换混输** | 4.9 万英文词表（Penedo et al. 2025）与个人英文词直接参与同一束搜索竞争，未登录英文词由字符三元模型平滑打分。 | 混输短语 **17.5% → 50.4%**，纯中文无回退 |
 | **现有文本快速学习** | 读取手边的 Word、PDF、Markdown、LaTeX、TXT、PPT、电子书等文档，通过 6 字 Witten-Bell 回退统计（Witten and Bell 1991）与主题门控动态插值，无需重训模型即可学习个人表述与术语。 | 前两字出术语 **0% → 77.6%**；术语简拼 **95.5%** |
@@ -64,7 +64,7 @@ Windows 11（i7-12700H）真机实测 · 公开语料评测
 
 ## 安装
 
-1. 在[发布页](https://github.com/jonathannzhao/weasel-for-rust/releases/latest)下载 `weasel-for-rust-0.2.2-x64.zip`，解压。
+1. 在[发布页](https://github.com/jonathannzhao/weasel-for-rust/releases/latest)下载 `weasel-for-rust-0.2.3-x64.zip`，解压。
 2. 运行 `WeaselRsSetup.exe`。
 3. 按 Win+空格，换到“Rust 小狼毫”。
 
@@ -74,7 +74,7 @@ Windows 11（i7-12700H）真机实测 · 公开语料评测
 
 * 尚未移植官方附带的 Lua 脚本插件（`librime-lua`）与词语联想插件（`librime-predict`）。
 * 上下文 AI 拼音方案目前仅支持全拼；双拼、五笔、仓颉等原有方案沿用高速原生引擎。
-* 目前仅支持 64 位 Windows 10 / 11，暂未提供 ARM 版本。
+* 支持 64 位 Windows 7 SP1 / 10 / 11（扫描版 PDF 的文字识别仅限 Windows 10 / 11；目前仅在 Windows 11 实机与 Windows 7 兼容环境验证，欢迎反馈实机问题）；暂未提供 ARM64 版本（已列入后续计划）。
 
 ## 问题与反馈
 

@@ -23,7 +23,7 @@ use weasel_deployer::program::NamedMutex;
 use weasel_style::UiLang;
 use weasel_tsf::{ids, register};
 use windows::Win32::Foundation::*;
-use windows::Win32::Globalization::{GetThreadUILanguage, LocaleNameToLCID};
+use windows::Win32::Globalization::{GetThreadUILanguage, GetUserDefaultUILanguage, LocaleNameToLCID};
 use windows::Win32::Security::*;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Com::*;
@@ -233,10 +233,74 @@ impl Default for Machine {
     }
 }
 
+/// Windows 7 has no `Control Panel\International\User Profile` language list; read LANGIDs from
+/// `Keyboard Layout\Preload` and `CTF\SortOrder\Language`.
+fn legacy_keyboard_languages(reg: &Registry) -> Vec<u16> {
+    let mut langs = Vec::new();
+    for path in [r"Keyboard Layout\Preload", r"SOFTWARE\Microsoft\CTF\SortOrder\Language"] {
+        let Some(k) = reg.open(&user(path), KEY_QUERY_VALUE) else { continue };
+        let mut index = 0u32;
+        loop {
+            let mut name = [0u16; 64];
+            let mut name_len = name.len() as u32;
+            let mut ty = 0u32;
+            let mut data = [0u8; 64];
+            let mut data_len = data.len() as u32;
+            let r = unsafe {
+                RegEnumValueW(
+                    k.0,
+                    index,
+                    Some(PWSTR(name.as_mut_ptr())),
+                    &mut name_len,
+                    None,
+                    Some(&mut ty),
+                    Some(data.as_mut_ptr()),
+                    Some(&mut data_len),
+                )
+            };
+            if r != ERROR_SUCCESS {
+                break;
+            }
+            index += 1;
+            if ty == REG_SZ.0 {
+                let units: Vec<u16> = data[..data_len as usize]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_le_bytes(*c))
+                    .collect();
+                let s = String::from_utf16_lossy(units.split(|&c| c == 0).next().unwrap_or_default());
+                if let Ok(v) = u32::from_str_radix(s.trim(), 16) {
+                    let lang = (v & 0xffff) as u16;
+                    if lang != 0 && !langs.contains(&lang) {
+                        langs.push(lang);
+                    }
+                }
+            }
+        }
+    }
+    langs
+}
+
+/// True when the OS reports Windows 7 or earlier (NT 6.1 and below, lacking Win8's User Profile language list).
+fn is_pre_win8(reg: &Registry) -> bool {
+    let ver = machine(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    if reg.get(&ver, "CurrentMajorVersionNumber").is_some() {
+        return false;
+    }
+    match reg.get(&ver, "CurrentVersion") {
+        Some(RegValue::Text(v)) => {
+            let mut parts = v.split('.').filter_map(|p| p.parse::<u32>().ok());
+            matches!((parts.next(), parts.next()), (Some(maj), Some(min)) if maj < 6 || (maj == 6 && min < 2))
+        }
+        _ => false,
+    }
+}
+
 fn install_layout_or_tip(lang: u16, flags: u32) -> Result {
     type InstallLayoutOrTip = unsafe extern "system" fn(PCWSTR, u32) -> BOOL;
     unsafe {
-        let input = LoadLibraryExW(w!("input.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).map_err(describe)?;
+        let input = weasel_ui::load_system_library(w!("input.dll")).ok_or("input.dll is missing")?;
         let function = GetProcAddress(input, s!("InstallLayoutOrTip")).ok_or("InstallLayoutOrTip is missing")?;
         let function: InstallLayoutOrTip = std::mem::transmute(function);
         let ok = function(PCWSTR(HSTRING::from(ids::tip_string(lang)).as_ptr()), flags).as_bool();
@@ -344,14 +408,37 @@ impl System for Machine {
     }
 
     fn user_languages(&self) -> Vec<u16> {
-        language_tags(self.registry.user).iter().filter_map(|t| language_of_tag(t)).collect()
+        let tags = language_tags(self.registry.user);
+        if !tags.is_empty() {
+            return tags.iter().filter_map(|t| language_of_tag(t)).collect();
+        }
+        // Windows 7 lacks `Control Panel\International\User Profile\Languages`.
+        let mut langs = legacy_keyboard_languages(&self.registry);
+        if is_pre_win8(&self.registry) {
+            let ui = unsafe { GetUserDefaultUILanguage() };
+            if ui != 0 && !langs.contains(&ui) {
+                langs.push(ui);
+            }
+            // On Windows 7, InstallLayoutOrTip can add any Chinese TIP directly without a Win8 language pack.
+            for &l in &ids::LANGUAGES {
+                if !langs.contains(&l) {
+                    langs.push(l);
+                }
+            }
+        }
+        langs
     }
     fn has_keyboard(&self, lang: u16) -> bool {
-        let tip = ids::tip_string(lang);
-        // a number that says where in the list it stands
-        language_tags(self.registry.user)
-            .iter()
-            .any(|tag| self.registry.get(&user(&format!(r"{LANGUAGE_LIST}\{tag}")), &tip).is_some())
+        let tags = language_tags(self.registry.user);
+        if !tags.is_empty() {
+            let tip = ids::tip_string(lang);
+            // a number that says where in the list it stands
+            return tags
+                .iter()
+                .any(|tag| self.registry.get(&user(&format!(r"{LANGUAGE_LIST}\{tag}")), &tip).is_some());
+        }
+        // Windows 7 fallback: query TSF directly for an enabled profile of our CLSID.
+        is_pre_win8(&self.registry) && register::is_profile_enabled(lang)
     }
     fn service_registered(&self) -> bool {
         let class = ids::braced(&ids::CLSID_TEXT_SERVICE);

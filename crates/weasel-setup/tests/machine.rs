@@ -147,8 +147,10 @@ fn reading_the_registry() {
     let m = machine_for_tests(None);
     let windows = machine(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
     assert!(m.key_exists(&windows));
-    assert!(matches!(m.get_value(&windows, "CurrentBuild"), Some(RegValue::Text(b)) if b.parse::<u32>().unwrap() > 9000));
-    assert_eq!(m.get_value(&windows, "CurrentMajorVersionNumber"), Some(RegValue::Number(10)));
+    assert!(matches!(m.get_value(&windows, "CurrentBuild"), Some(RegValue::Text(b)) if b.parse::<u32>().unwrap() >= 7600));
+    if let Some(major) = m.get_value(&windows, "CurrentMajorVersionNumber") {
+        assert_eq!(major, RegValue::Number(10));
+    }
     let environment = machine(r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment");
     assert_eq!(m.get_value(&environment, "windir"), Some(RegValue::Expand("%SystemRoot%".into())));
     assert_eq!(m.get_value(&windows, "no such value"), None);

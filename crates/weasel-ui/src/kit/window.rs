@@ -17,7 +17,6 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Ole::*;
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Controls::{MARGINS, WM_MOUSELEAVE};
-use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -283,9 +282,7 @@ fn screen_at(p: POINT) -> (RECT, f32) {
         let monitor = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
         let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let _ = GetMonitorInfoW(monitor, &mut info);
-        let (mut x, mut y) = (0, 0);
-        let known = windows::Win32::UI::HiDpi::GetDpiForMonitor(monitor, windows::Win32::UI::HiDpi::MDT_EFFECTIVE_DPI, &mut x, &mut y);
-        let dpi = if known.is_ok() && x > 0 { x } else { GetDpiForSystem() };
+        let dpi = crate::sys::dpi_for_monitor(monitor);
         (info.rcWork, dpi as f32 / 96.0)
     }
 }
@@ -335,9 +332,14 @@ pub fn run(scene: &mut dyn Scene, frame: Frame, class: &str, title: &str, locale
             ..Default::default()
         };
         RegisterClassExW(&c);
-        let (style, more) = match menu {
-            true => (WS_POPUP, WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED),
-            false => (WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME, WS_EX_APPWINDOW),
+        let dwm = !menu && DwmIsCompositionEnabled().is_ok_and(|b| b.as_bool());
+        let (style, more) = match (menu, dwm) {
+            (true, _) => (WS_POPUP, WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED),
+            // On Windows 7 Aero / Windows 10 / 11 (DWM enabled), WS_THICKFRAME + WM_NCCALCSIZE=0
+            // yields native shadow and rounded corners. On Windows 7 Classic/Basic (DWM off),
+            // WS_POPUP + WS_BORDER avoids unpainted classic chrome over our custom title bar.
+            (false, true) => (WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME, WS_EX_APPWINDOW),
+            (false, false) => (WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_BORDER, WS_EX_APPWINDOW),
         };
         CreateWindowExW(more, &class, &HSTRING::from(title), style, x, y, cx, cy, None, None, Some(module()), None)
     };
@@ -347,10 +349,12 @@ pub fn run(scene: &mut dyn Scene, frame: Frame, class: &str, title: &str, locale
     unsafe {
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, &raw const state as isize as _);
         if let Some(t) = &target {
-            // the shadow and the round corners of Windows, around a window that is ours up to its edge
-            let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0 });
-            let round = DWMWCP_ROUND;
-            let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const round).cast(), size_of_val(&round) as u32);
+            if DwmIsCompositionEnabled().is_ok_and(|b| b.as_bool()) {
+                // the shadow and the round corners of Windows, around a window that is ours up to its edge
+                let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0 });
+                let round = DWMWCP_ROUND;
+                let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const round).cast(), size_of_val(&round) as u32);
+            }
             let _ = SetWindowPos(hwnd, None, x, y, cx, cy, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
             let _ = RegisterDragDrop(hwnd, t);
         }
@@ -402,7 +406,7 @@ pub fn run(scene: &mut dyn Scene, frame: Frame, class: &str, title: &str, locale
                 Event::Settings => {
                     scene.settings_changed();
                     if !menu {
-                        let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96) as f32 / 96.0;
+                        let dpi = crate::sys::dpi_for_window(hwnd).max(96) as f32 / 96.0;
                         state.scale.set(fit(dpi));
                     }
                 }

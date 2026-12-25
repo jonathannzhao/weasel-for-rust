@@ -132,7 +132,7 @@ const MAX_LABELS: usize = 1024;
 
 /// What is worth keeping between two pictures.
 pub struct Tools {
-    factory: Option<IDWriteFactory2>,
+    factory: Option<IDWriteFactory>,
     rasterizer: Option<Rasterizer>,
     formats: HashMap<(u32, bool, String), Option<IDWriteTextFormat>>,
     labels: HashMap<(String, u32, bool, String), Rc<Label>>,

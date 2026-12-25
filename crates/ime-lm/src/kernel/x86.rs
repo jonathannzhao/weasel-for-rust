@@ -81,6 +81,14 @@ fn dot_vnni(sum: __m256i, x: __m256i, w: __m256i) -> __m256i {
     _mm256_dpbusd_avx_epi32(sum, x, w)
 }
 
+/// 256-bit EVEX `vpdpbusd` for Intel 10th/11th gen and AMD Zen 4 (which have AVX-512 VNNI + VL
+/// without VEX AVX-VNNI). Uses 256-bit YMM registers so clocks stay at full AVX2 frequency.
+#[target_feature(enable = "avx2,fma,avx512f,avx512vl,avx512vnni")]
+#[inline]
+fn dot_avx512vnni(sum: __m256i, x: __m256i, w: __m256i) -> __m256i {
+    _mm256_dpbusd_epi32(sum, x, w)
+}
+
 /// Unsigned bytes to signed ones: x - 128.
 #[target_feature(enable = "avx2")]
 #[inline]
@@ -96,6 +104,7 @@ fn dot_avx2(sum: __m256i, x: __m256i, w: __m256i) -> __m256i {
 }
 
 int8_kernel!(sums_vnni, "avx2,fma,avxvnni", as_is, dot_vnni);
+int8_kernel!(sums_avx512vnni, "avx2,fma,avx512f,avx512vl,avx512vnni", as_is, dot_avx512vnni);
 int8_kernel!(sums_avx2, "avx2,fma", make_signed, dot_avx2);
 
 /// The f32 counterpart: weights of the 16 outputs for one input after the other.
@@ -168,6 +177,7 @@ macro_rules! int8_tile {
 }
 
 int8_tile!(tile_vnni, inner_vnni, "avx2,fma,avxvnni", sums_vnni, 0);
+int8_tile!(tile_avx512vnni, inner_avx512vnni, "avx2,fma,avx512f,avx512vl,avx512vnni", sums_avx512vnni, 0);
 // The inputs are 128 smaller there, and so is the zero point.
 int8_tile!(tile_avx2, inner_avx2, "avx2,fma", sums_avx2, 128);
 
@@ -201,11 +211,19 @@ macro_rules! sweep {
     }};
 }
 
+/// Which int8 instruction variant to run inside `multiply`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Int8Path {
+    Avx2,
+    AvxVnni,
+    Avx512Vnni,
+}
+
 /// `cold`: the weights probably have to come from the memory.
 ///
 /// # Safety
-/// The processor must have AVX2 and FMA, and AVX-VNNI if `vnni`.
-pub unsafe fn multiply(m: &Matrix, x: &Input, panels: Range<usize>, y: Output, vnni: bool, cold: bool) {
+/// The processor must have AVX2 and FMA, and the requested VNNI extension.
+pub unsafe fn multiply(m: &Matrix, x: &Input, panels: Range<usize>, y: Output, path: Int8Path, cold: bool) {
     // Measured: from 4 rows on it never harms. With fewer the processor finds the way through the third cache by
     // itself, and through the memory only for one row.
     let fetch = x.rows > 3 || cold && x.rows > 1;
@@ -227,18 +245,23 @@ pub unsafe fn multiply(m: &Matrix, x: &Input, panels: Range<usize>, y: Output, v
             // `vpdpbusd` takes 5 cycles and two start in each: it takes 10 sums, better 12, to keep the processor
             // busy, and there are 16 registers. So a few rows are done for several panels at a time.
             row += unsafe {
-                match (int8, vnni, left) {
-                    (true, true, 1) => sweep!(tile_vnni, t, end, 1 x 6),
-                    (true, true, 2) => sweep!(tile_vnni, t, end, 2 x 3),
-                    (true, true, 3 | 8 | 9) => sweep!(tile_vnni, t, end, 3 x 2),
-                    // Only 8 sums, but in one pass through the weights.
-                    (true, true, 4) => sweep!(tile_vnni, t, end, 4 x 1),
-                    (true, true, 5 | 7 | 10) => sweep!(tile_vnni, t, end, 5 x 1),
-                    (true, true, _) => sweep!(tile_vnni, t, end, 6 x 1),
-                    (true, false, 1) => sweep!(tile_avx2, t, end, 1 x 3),
-                    (true, false, 2 | 5) => sweep!(tile_avx2, t, end, 2 x 2),
-                    (true, false, 3 | 6) => sweep!(tile_avx2, t, end, 3 x 1),
-                    (true, false, _) => sweep!(tile_avx2, t, end, 4 x 1),
+                match (int8, path, left) {
+                    (true, Int8Path::AvxVnni, 1) => sweep!(tile_vnni, t, end, 1 x 6),
+                    (true, Int8Path::AvxVnni, 2) => sweep!(tile_vnni, t, end, 2 x 3),
+                    (true, Int8Path::AvxVnni, 3 | 8 | 9) => sweep!(tile_vnni, t, end, 3 x 2),
+                    (true, Int8Path::AvxVnni, 4) => sweep!(tile_vnni, t, end, 4 x 1),
+                    (true, Int8Path::AvxVnni, 5 | 7 | 10) => sweep!(tile_vnni, t, end, 5 x 1),
+                    (true, Int8Path::AvxVnni, _) => sweep!(tile_vnni, t, end, 6 x 1),
+                    (true, Int8Path::Avx512Vnni, 1) => sweep!(tile_avx512vnni, t, end, 1 x 6),
+                    (true, Int8Path::Avx512Vnni, 2) => sweep!(tile_avx512vnni, t, end, 2 x 3),
+                    (true, Int8Path::Avx512Vnni, 3 | 8 | 9) => sweep!(tile_avx512vnni, t, end, 3 x 2),
+                    (true, Int8Path::Avx512Vnni, 4) => sweep!(tile_avx512vnni, t, end, 4 x 1),
+                    (true, Int8Path::Avx512Vnni, 5 | 7 | 10) => sweep!(tile_avx512vnni, t, end, 5 x 1),
+                    (true, Int8Path::Avx512Vnni, _) => sweep!(tile_avx512vnni, t, end, 6 x 1),
+                    (true, Int8Path::Avx2, 1) => sweep!(tile_avx2, t, end, 1 x 3),
+                    (true, Int8Path::Avx2, 2 | 5) => sweep!(tile_avx2, t, end, 2 x 2),
+                    (true, Int8Path::Avx2, 3 | 6) => sweep!(tile_avx2, t, end, 3 x 1),
+                    (true, Int8Path::Avx2, _) => sweep!(tile_avx2, t, end, 4 x 1),
                     (false, _, 1) => sweep!(tile_f32, t, end, 1 x 1),
                     (false, _, 2) => sweep!(tile_f32, t, end, 2 x 1),
                     (false, _, 3) => sweep!(tile_f32, t, end, 3 x 1),

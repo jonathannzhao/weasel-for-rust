@@ -11,6 +11,8 @@ use weasel_setup::real::{Desktop, Machine, layout, no_layout};
 use weasel_setup::setup::Setup;
 use weasel_style::UiLang;
 
+win7_compat::install!();
+
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     if let Some(code) = private_copy::leave(&args) {

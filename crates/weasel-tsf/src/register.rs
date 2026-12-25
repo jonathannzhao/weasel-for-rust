@@ -159,6 +159,33 @@ pub fn unregister_categories() -> Result<()> {
     Ok(())
 }
 
+/// Returns true if our text service profile is registered and enabled for `lang` in TSF.
+/// Works on Windows 7, 10, and 11 regardless of whether the Win8+ `User Profile` registry list exists.
+pub fn is_profile_enabled(lang: u16) -> bool {
+    let _com = Com::enter();
+    unsafe {
+        let Ok(profiles) = profile_manager() else { return false };
+        let Ok(enumerator) = profiles.EnumProfiles(lang) else { return false };
+        let mut batch = [TF_INPUTPROCESSORPROFILE::default(); 8];
+        loop {
+            let mut fetched = 0;
+            let hr = enumerator.Next(&mut batch, &mut fetched);
+            for p in &batch[..fetched as usize] {
+                if p.dwProfileType == TF_PROFILETYPE_INPUTPROCESSOR
+                    && p.clsid == CLSID_TEXT_SERVICE
+                    && p.guidProfile == GUID_PROFILE
+                    && (p.dwFlags & TF_IPP_FLAG_ENABLED) != 0
+                {
+                    return true;
+                }
+            }
+            if hr.is_err() || (fetched as usize) < batch.len() {
+                return false;
+            }
+        }
+    }
+}
+
 /// Switches the profiles of `langs` on or off for the current user and for new users.
 /// Port of the setup program's `enable_profile`; switching off removes the profile.
 pub fn enable_profiles(langs: &[u16], enable: bool) -> Result<()> {

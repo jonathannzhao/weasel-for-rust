@@ -120,6 +120,10 @@ fn paragraphs(lines: &[(String, f32)]) -> String {
 
 /// Reads all pages of a PDF as pictures.
 pub fn read(file: &Path, progress: &Progress) -> std::result::Result<Text, Error> {
+    // WinRT PDF rendering and OCR require Windows 10+; degrade cleanly on Windows 7.
+    if !win7_compat::has_winrt() {
+        return Err(Error::Scanned(0));
+    }
     let failed = |e: windows::core::Error| Error::Damaged(format!("pictures: {e}"));
     let count = std::thread::scope(|s| {
         let ask = s.spawn(|| {

@@ -20,4 +20,4 @@ jobs:
           cargo build --profile tsf --target i686-pc-windows-msvc
         working-directory: crates/weasel-tsf
       - name: tests that need no other files
-        run: cargo test --release -p word-choice -p rime-dict -p rime-levers -p rime-userdb-io -p weasel-ipc -p weasel-style
+        run: cargo test --release -p win7-compat -p ime-lm -p word-choice -p rime-dict -p rime-levers -p rime-userdb-io -p weasel-ipc -p weasel-style

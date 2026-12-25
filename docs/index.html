@@ -144,8 +144,8 @@
       <div class="p-5 sm:p-7 space-y-6">
         <div class="space-y-2 min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold text-white brand-grad">v0.2.2 · GPL-3.0</span>
-            <span class="subtle px-2.5 py-0.5 rounded-full text-xs font-medium text-muted">Windows 10 / 11 (x64)</span>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold text-white brand-grad">v0.2.3 · GPL-3.0</span>
+            <span class="subtle px-2.5 py-0.5 rounded-full text-xs font-medium text-muted">Windows 7 SP1 / 10 / 11 (x64)</span>
             <span class="subtle px-2.5 py-0.5 rounded-full text-xs font-medium text-muted">纯本地运算 · 零遥测 · 基于 Rime 小狼毫</span>
             <a class="link text-sm font-bold" style="margin-left: auto" href="https://github.com/jonathannzhao/weasel-for-rust/releases/latest">下载</a>
             <a class="link text-sm font-bold" href="https://github.com/jonathannzhao/weasel-for-rust">GitHub 仓库</a>
@@ -341,7 +341,7 @@
             </tr>
             <tr>
               <td class="py-2.5 pr-4 font-semibold">上下文神经选词</td>
-              <td class="py-2.5 pr-4 text-muted">2000 万参数模型经 GPTQ INT8 量化至 30.4 MB（FP32 首选一致 99.29%），配手写 AVX2/VNNI 核、前缀树 KV 缓存与 5 ms 熔断束搜索。</td>
+              <td class="py-2.5 pr-4 text-muted">2000 万参数模型经 GPTQ INT8 量化至 30.4 MB（FP32 首选一致 99.29%），配五档手写向量核（AVX-VNNI / AVX-512 VNNI / AVX2 / SSE4.1）、前缀树 KV 缓存与 5 ms 熔断束搜索。</td>
               <td class="py-2.5 text-muted num">短语首选 <strong class="text-main">53.4% → 78.3%</strong>，单字翻页降 <strong class="text-main">75%</strong></td>
             </tr>
             <tr>
@@ -419,7 +419,7 @@
         <ul class="m-0 pl-5 space-y-1 list-disc">
           <li>尚未移植官方附带的 Lua 脚本插件（<code>librime-lua</code>）与词语联想插件（<code>librime-predict</code>）。</li>
           <li>上下文 AI 拼音方案目前仅支持全拼；双拼、五笔、仓颉等原有方案沿用高速原生引擎。</li>
-          <li>目前仅支持 64 位 Windows 10 / 11，暂未提供 ARM 版本。</li>
+          <li>支持 64 位 Windows 7 SP1 / 10 / 11（扫描版 PDF 的文字识别仅限 Windows 10 / 11；目前仅在 Windows 11 实机与 Windows 7 兼容环境验证）；暂未提供 ARM64 版本（已列入后续计划）。</li>
         </ul>
       </div>
 

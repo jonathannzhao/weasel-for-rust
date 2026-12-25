@@ -76,6 +76,9 @@ fn settle_in() {
     });
 }
 
+#[cfg(feature = "win7-shims")]
+win7_compat::install!();
+
 /// Nothing to prepare and nothing to clean up: this runs under the loader lock, where little is
 /// allowed. The original installs a handler for unhandled exceptions here, which would replace
 /// the one of the program we are loaded into.

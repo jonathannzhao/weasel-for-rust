@@ -17,10 +17,10 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_RENDERING_MODE_DEFAULT, DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
     DWRITE_RENDERING_MODE_OUTLINE, DWRITE_STRIKETHROUGH, DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE,
     DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE, DWRITE_TEXTURE_ALIASED_1x1,
-    DWRITE_TEXTURE_CLEARTYPE_3x1, DWRITE_UNDERLINE, IDWriteFactory2, IDWriteFontFace,
-    IDWriteFontFace2, IDWriteInlineObject, IDWritePixelSnapping_Impl, IDWriteRenderingParams1,
-    IDWriteTextLayout, IDWriteTextRenderer, IDWriteTextRenderer_Impl,
-    IDWriteTextRenderer1, IDWriteTextRenderer1_Impl,
+    DWRITE_TEXTURE_CLEARTYPE_3x1, DWRITE_UNDERLINE, IDWriteFactory, IDWriteFactory2,
+    IDWriteFontFace, IDWriteFontFace2, IDWriteInlineObject, IDWritePixelSnapping_Impl,
+    IDWriteRenderingParams, IDWriteRenderingParams1, IDWriteTextLayout, IDWriteTextRenderer,
+    IDWriteTextRenderer_Impl, IDWriteTextRenderer1, IDWriteTextRenderer1_Impl,
 };
 use windows::core::{BOOL, IUnknown, Interface, Ref, Result, implement};
 
@@ -247,8 +247,10 @@ impl IDWriteTextRenderer1_Impl for Collector_Impl {
 }
 
 pub struct Rasterizer {
-    factory: IDWriteFactory2,
-    params: IDWriteRenderingParams1,
+    factory: IDWriteFactory,
+    /// Present on Windows 8.1, 10, and 11; absent on Windows 7.
+    factory2: Option<IDWriteFactory2>,
+    params: IDWriteRenderingParams,
     renderer: IDWriteTextRenderer,
     gamma: [f32; 4],
     gray_contrast: f32,
@@ -278,19 +280,27 @@ const GAMMA_RATIOS: [[f32; 4]; 13] = [
 ];
 
 impl Rasterizer {
-    pub fn new(factory: &IDWriteFactory2) -> Result<Self> {
+    pub fn new(factory: &IDWriteFactory) -> Result<Self> {
         let renderer: IDWriteTextRenderer1 = Collector.into();
+        let factory2 = factory.cast::<IDWriteFactory2>().ok();
         unsafe {
-            let params: IDWriteRenderingParams1 = factory.CreateRenderingParams()?.cast()?;
+            let params = factory.CreateRenderingParams()?;
             let index = ((params.GetGamma() * 10.0 + 0.5) as i32 - 10).clamp(0, 12) as usize;
             let r = GAMMA_RATIOS[index].map(|v| v / 4.0);
             let norm13 = (0x1_0000 as f64 / (255.0 * 255.0) * 4.0) as f32;
             let norm24 = (0x100 as f64 / 255.0 * 4.0) as f32;
+            let subpixel_contrast = params.GetEnhancedContrast();
+            // IDWriteRenderingParams1 requires Win7 Platform Update or Win8+.
+            let gray_contrast = params
+                .cast::<IDWriteRenderingParams1>()
+                .map(|p1| p1.GetGrayscaleEnhancedContrast())
+                .unwrap_or(subpixel_contrast);
             Ok(Rasterizer {
                 factory: factory.clone(),
+                factory2,
                 gamma: [norm13 * r[0], norm24 * r[1], norm13 * r[2], norm24 * r[3]],
-                gray_contrast: params.GetGrayscaleEnhancedContrast(),
-                subpixel_contrast: params.GetEnhancedContrast(),
+                gray_contrast,
+                subpixel_contrast,
                 params,
                 renderer: renderer.cast()?,
                 gray: Vec::new(),
@@ -328,13 +338,14 @@ impl Rasterizer {
     }
 
     fn has_color(&self, run: &Run) -> bool {
+        let Some(factory2) = &self.factory2 else { return false };
         let Ok(face) = run.face.cast::<IDWriteFontFace2>() else { return false };
         if !unsafe { face.IsColorFont() }.as_bool() {
             return false;
         }
         with_glyphs(run, |glyphs| {
             let result = unsafe {
-                self.factory.TranslateColorGlyphRun(0.0, 0.0, glyphs, None, run.measuring, None, 0)
+                factory2.TranslateColorGlyphRun(0.0, 0.0, glyphs, None, run.measuring, None, 0)
             };
             // Any other failure is best left to Direct2D as well.
             !result.is_err_and(|e| e.code() == DWRITE_E_NOCOLOR)
@@ -342,11 +353,25 @@ impl Rasterizer {
     }
 
     fn patch(&self, run: &Run, mode: AntiAliasMode) -> Result<Option<Patch>> {
+        if let (Some(factory2), Ok(face2)) = (&self.factory2, run.face.cast::<IDWriteFontFace2>()) {
+            return self.patch_dwrite2(factory2, &face2, run, mode);
+        }
+        self.patch_dwrite1(run, mode)
+    }
+
+    /// Windows 8.1/10/11 path: identical to Direct2D's DirectWrite 2 rasterizer.
+    fn patch_dwrite2(
+        &self,
+        factory2: &IDWriteFactory2,
+        face2: &IDWriteFontFace2,
+        run: &Run,
+        mode: AntiAliasMode,
+    ) -> Result<Option<Patch>> {
         unsafe {
             let m = DWRITE_MATRIX { dx: run.x, dy: run.y, ..turned(run.angle, run.sideways) };
             let mut rendering = DWRITE_RENDERING_MODE_DEFAULT;
             let mut grid = DWRITE_GRID_FIT_MODE_DEFAULT;
-            run.face.cast::<IDWriteFontFace2>()?.GetRecommendedRenderingMode(
+            face2.GetRecommendedRenderingMode(
                 run.size,
                 96.0,
                 96.0,
@@ -373,7 +398,7 @@ impl Rasterizer {
                 rendering = DWRITE_RENDERING_MODE_ALIASED;
             }
             let analysis = with_glyphs(run, |glyphs| {
-                self.factory.CreateGlyphRunAnalysis(
+                factory2.CreateGlyphRunAnalysis(
                     glyphs,
                     Some(&m),
                     rendering,
@@ -391,6 +416,64 @@ impl Rasterizer {
             }
             let mut alpha = vec![0u8; width as usize * height as usize * depth];
             analysis.CreateAlphaTexture(texture, &b, &mut alpha)?;
+            Ok(Some(Patch { left: b.left, top: b.top, width, alpha }))
+        }
+    }
+
+    /// Windows 7 RTM/SP1 path using base `IDWriteFactory` and `IDWriteFontFace`.
+    fn patch_dwrite1(&self, run: &Run, mode: AntiAliasMode) -> Result<Option<Patch>> {
+        unsafe {
+            let m = DWRITE_MATRIX { dx: run.x, dy: run.y, ..turned(run.angle, run.sideways) };
+            let mut rendering =
+                run.face.GetRecommendedRenderingMode(run.size, 96.0, run.measuring, &self.params)?;
+            if rendering == DWRITE_RENDERING_MODE_OUTLINE {
+                rendering = DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC;
+            }
+            if mode == AntiAliasMode::Aliased {
+                rendering = DWRITE_RENDERING_MODE_ALIASED;
+            }
+            let analysis = with_glyphs(run, |glyphs| {
+                self.factory.CreateGlyphRunAnalysis(
+                    glyphs,
+                    1.0,
+                    Some(&m),
+                    rendering,
+                    run.measuring,
+                    0.0,
+                    0.0,
+                )
+            })?;
+            let aliased = mode == AntiAliasMode::Aliased || rendering == DWRITE_RENDERING_MODE_ALIASED;
+            if aliased {
+                let b = analysis.GetAlphaTextureBounds(DWRITE_TEXTURE_ALIASED_1x1)?;
+                let (width, height) = (b.right - b.left, b.bottom - b.top);
+                if !(Size { cx: width, cy: height }).is_sane() {
+                    return Ok(None);
+                }
+                let pixels = width as usize * height as usize;
+                let mut raw = vec![0u8; pixels];
+                analysis.CreateAlphaTexture(DWRITE_TEXTURE_ALIASED_1x1, &b, &mut raw)?;
+                let alpha = if mode == AntiAliasMode::ClearType {
+                    raw.into_iter().flat_map(|v| [v, v, v]).collect()
+                } else {
+                    raw
+                };
+                return Ok(Some(Patch { left: b.left, top: b.top, width, alpha }));
+            }
+            let b = analysis.GetAlphaTextureBounds(DWRITE_TEXTURE_CLEARTYPE_3x1)?;
+            let (width, height) = (b.right - b.left, b.bottom - b.top);
+            if !(Size { cx: width, cy: height }).is_sane() {
+                return Ok(None);
+            }
+            let mut rgb = vec![0u8; width as usize * height as usize * 3];
+            analysis.CreateAlphaTexture(DWRITE_TEXTURE_CLEARTYPE_3x1, &b, &mut rgb)?;
+            let alpha = if mode == AntiAliasMode::ClearType {
+                rgb
+            } else {
+                rgb.chunks_exact(3)
+                    .map(|c| ((u16::from(c[0]) + u16::from(c[1]) + u16::from(c[2]) + 1) / 3) as u8)
+                    .collect()
+            };
             Ok(Some(Patch { left: b.left, top: b.top, width, alpha }))
         }
     }
@@ -516,7 +599,7 @@ mod tests {
     const WIDTH: i32 = BOX.cx + 2 * MARGIN;
 
     fn layout(
-        factory: &IDWriteFactory2,
+        factory: &IDWriteFactory,
         (family, size, weight, style): (&str, f32, i32, i32),
         vertical: bool,
         text: &str,
@@ -604,7 +687,7 @@ mod tests {
 
     /// Our masks and Direct2D side by side. None where there is no DirectWrite.
     struct Pair {
-        factory: IDWriteFactory2,
+        factory: IDWriteFactory,
         raster: Rasterizer,
         d2d: ColorText,
         _alone: std::sync::MutexGuard<'static, ()>,
@@ -684,7 +767,7 @@ mod tests {
                 "gamma {}, contrast {}, for grayscale {}, level {}, geometry {}, mode {}",
                 p.GetGamma(),
                 p.GetEnhancedContrast(),
-                p.GetGrayscaleEnhancedContrast(),
+                pair.raster.gray_contrast,
                 p.GetClearTypeLevel(),
                 p.GetPixelGeometry().0,
                 p.GetRenderingMode().0,
@@ -743,6 +826,21 @@ mod tests {
             let theirs = theirs.iter().flat_map(|p| [p >> 16, p >> 8, *p]).map(|v| v as u8);
             let far = difference(ours.zip(theirs), ground);
             println!("subpixel {color:08x} on {ground:02x}: {far:.2?}");
+        }
+    }
+
+    #[test]
+    fn dwrite1_win7_fallback_produces_masks() {
+        let Some(pair) = Pair::new() else { return };
+        let Ok(l) = layout(&pair.factory, YAHEI, false, TEXT) else { return };
+        let Some(runs) = pair.raster.runs(&l, (0.0, 0.0)) else { return };
+        if runs.is_empty() {
+            return;
+        }
+        for mode in [AntiAliasMode::Grayscale, AntiAliasMode::ClearType, AntiAliasMode::Aliased] {
+            let patches: Vec<Patch> = runs.iter().filter_map(|r| pair.raster.patch_dwrite1(r, mode).ok()?).collect();
+            let depth = if mode == AntiAliasMode::ClearType { 3 } else { 1 };
+            assert!(patches.iter().all(|p| p.alpha.len() % (p.width.max(1) as usize * depth) == 0));
         }
     }
 }

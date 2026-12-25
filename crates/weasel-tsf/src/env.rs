@@ -118,9 +118,42 @@ fn hstring(p: &Path) -> HSTRING {
 /// The installation is described in the 64-bit half of the registry; a 32-bit-only setup
 /// would have written the other one.
 fn read_machine(name: &str) -> Option<String> {
-    [RRF_SUBKEY_WOW6464KEY, RRF_SUBKEY_WOW6432KEY]
+    // Use RegOpenKeyExW with KEY_WOW64_* rather than RegGetValueW's RRF_SUBKEY_WOW64*,
+    // because RRF_SUBKEY_WOW64* requires Windows 10 and fails on Windows 7/8.
+    [KEY_WOW64_64KEY, KEY_WOW64_32KEY]
         .into_iter()
-        .find_map(|view| read_string(HKEY_LOCAL_MACHINE, name, RRF_RT_REG_SZ | view))
+        .find_map(|view| read_string_view(HKEY_LOCAL_MACHINE, name, view))
+}
+
+fn read_string_view(root: HKEY, name: &str, view: REG_SAM_FLAGS) -> Option<String> {
+    let mut key = HKEY::default();
+    let open = unsafe {
+        RegOpenKeyExW(root, &HSTRING::from(REG_KEY), None, KEY_QUERY_VALUE | view, &mut key)
+    };
+    if open != ERROR_SUCCESS {
+        return None;
+    }
+    let mut buf = vec![0u16; 1024];
+    let mut size = (buf.len() * 2) as u32;
+    let r = unsafe {
+        RegGetValueW(
+            key,
+            None,
+            &HSTRING::from(name),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    let _ = unsafe { RegCloseKey(key) };
+    r.is_ok().then(|| {
+        buf.truncate(size as usize / 2);
+        while buf.last() == Some(&0) {
+            buf.pop();
+        }
+        String::from_utf16_lossy(&buf)
+    })
 }
 
 fn read_string(root: HKEY, name: &str, flags: REG_ROUTINE_FLAGS) -> Option<String> {
@@ -171,7 +204,19 @@ fn may_start_programs() -> bool {
             GetTokenInformation(token, class, Some(buf.as_mut_ptr().cast()), size_of_val(buf) as u32, &mut n).is_ok()
         };
         let mut buf = [0u64; 32];
-        let contained = !query(TokenIsAppContainer, &mut buf) || buf[0] as u32 != 0;
+        // TokenIsAppContainer was added in Windows 8; Windows 7 returns ERROR_INVALID_PARAMETER.
+        let mut n = 0;
+        let contained = match GetTokenInformation(
+            token,
+            TokenIsAppContainer,
+            Some(buf.as_mut_ptr().cast()),
+            size_of_val(&buf) as u32,
+            &mut n,
+        ) {
+            Ok(()) => buf[0] as u32 != 0,
+            Err(e) if WIN32_ERROR::from_error(&e) == Some(ERROR_INVALID_PARAMETER) => false,
+            Err(_) => true,
+        };
         let system = !query(TokenUser, &mut buf) || {
             let user = &*buf.as_ptr().cast::<TOKEN_USER>();
             IsWellKnownSid(user.User.Sid, WinLocalSystemSid).as_bool()

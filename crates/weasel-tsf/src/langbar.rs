@@ -247,8 +247,18 @@ impl ITfLangBarItemButton_Impl for Button_Impl {
             Ok(())
         })
     }
-    /// For the floating language bar of Windows XP, which wants a list and draws it itself.
+    /// For the classic floating/docked language bar of Windows 7, which may open its menu
+    /// through `InitMenu` instead of right-click `OnClick`: show our unified server menu instead
+    /// of maintaining a duplicate menu inside the DLL.
     fn InitMenu(&self, _: Ref<ITfMenu>) -> Result<()> {
+        let _ = self.with(|state| {
+            if let Some(s) = state.service.upgrade()
+                && !s.is_secure_mode()
+            {
+                s.show_menu();
+            }
+            Ok(())
+        });
         Err(E_NOTIMPL.into())
     }
     fn OnMenuSelect(&self, _: u32) -> Result<()> {

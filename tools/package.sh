@@ -96,10 +96,24 @@ echo "== checking"
 bad=0
 for f in $to/WeaselRs*.{exe,dll}; do
   imports=$(llvm-readobj --coff-imports "$f" | sed -n 's/^ *Name: //p' | sort -fu | tr '\n' ' ')
+  symbols=$(llvm-readobj --coff-imports "$f" | awk '/Name:/ { d=tolower($2); next } /Symbol:/ { print d "!" $2 }')
   machine=$(llvm-readobj --file-headers "$f" | sed -n 's/^ *Machine: \([A-Z0-9_]*\).*/\1/p')
-  echo "$(basename "$f") $machine: $imports"
+  subsys=$(llvm-readobj --file-headers "$f" | sed -n 's/^ *MajorSubsystemVersion: \([0-9]*\).*/\1/p')
+  echo "$(basename "$f") $machine (subsystem $subsys): $imports"
   # the C runtime has to be inside, and nothing of the original may be needed
   if grep -qiE 'vcruntime|msvcp|api-ms-win-crt|ucrtbase|rime\.dll|\.so' <<< "$imports"; then echo "  WRONG: needs a library that may be missing"; bad=1; fi
+  # Windows 7 SP1 compatibility gate: no Win8/Win10+ DLLs or entry points in the static IAT
+  if grep -qiE 'api-ms-win-|ext-ms-|combase\.dll|shcore\.dll|bcryptprimitives\.dll|icu\.dll' <<< "$imports"; then
+    echo "  WRONG: imports a DLL missing on Windows 7"
+    bad=1
+  fi
+  bad_syms=$(grep -iE '!(WaitOnAddress|WakeByAddress|ProcessPrng|GetSystemTimePreciseAsFileTime|SetThreadInformation|SetProcessInformation|GetDpiFor|SetProcessDpiAwareness|SetThreadDpiAwareness|RoOriginate|RoGetActivation|CreateRandomAccessStream|CoIncrementMTA|GetCurrentPackage|PrefetchVirtualMemory|CopyFile2|CreateFile2|VirtualAlloc2)' <<< "$symbols" || true)
+  if [ -n "$bad_syms" ]; then
+    echo "  WRONG: imports Win8/Win10+ symbol(s) missing on Windows 7:"
+    echo "$bad_syms" | sed 's/^/    /'
+    bad=1
+  fi
+  [ "${subsys:-99}" -le 6 ] || { echo "  WRONG: MajorSubsystemVersion $subsys > 6 (not Win7 compatible)"; bad=1; }
   case $f in *32.dll) want=IMAGE_FILE_MACHINE_I386 ;; *) want=IMAGE_FILE_MACHINE_AMD64 ;; esac
   [ "$machine" = $want ] || { echo "  WRONG: not $want"; bad=1; }
 done

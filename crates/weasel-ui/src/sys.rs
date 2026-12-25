@@ -5,11 +5,16 @@
 
 use std::ffi::{CStr, c_void};
 use std::sync::OnceLock;
-use windows::Win32::Foundation::HMODULE;
-use windows::Win32::Graphics::Gdi::HMONITOR;
-use windows::Win32::System::LibraryLoader::{
-    GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+use windows::Win32::Foundation::{HMODULE, HWND};
+use windows::Win32::Graphics::Gdi::{
+    GetDC, GetDeviceCaps, HMONITOR, LOGPIXELSX, MONITOR_DEFAULTTONEAREST, MonitorFromWindow,
+    ReleaseDC,
 };
+use windows::Win32::System::LibraryLoader::{
+    GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LOAD_WITH_ALTERED_SEARCH_PATH,
+    LoadLibraryExW,
+};
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::core::{PCSTR, PCWSTR, w};
 
 type Proc = unsafe extern "system" fn() -> isize;
@@ -29,19 +34,44 @@ fn once<T>(cell: &'static OnceLock<T>, make: impl FnOnce() -> T) -> &'static T {
     cell.get_or_init(|| value)
 }
 
+/// Loads a DLL from System32 safely on Windows 7 (even without KB2533623), 10, and 11.
+pub fn load_system_library(library: PCWSTR) -> Option<HMODULE> {
+    unsafe {
+        if let Ok(module) = LoadLibraryExW(library, None, LOAD_LIBRARY_SEARCH_SYSTEM32) {
+            return Some(module);
+        }
+        // Unpatched Windows 7 SP1 rejects LOAD_LIBRARY_SEARCH_SYSTEM32 with ERROR_INVALID_PARAMETER.
+        let mut dir = [0u16; 260];
+        let n = GetSystemDirectoryW(Some(&mut dir)) as usize;
+        if n == 0 || n >= dir.len() {
+            return None;
+        }
+        let lib = library.as_wide();
+        let mut path = Vec::with_capacity(n + 1 + lib.len() + 1);
+        path.extend_from_slice(&dir[..n]);
+        path.push(b'\\' as u16);
+        path.extend_from_slice(lib);
+        path.push(0);
+        LoadLibraryExW(PCWSTR(path.as_ptr()), None, LOAD_WITH_ALTERED_SEARCH_PATH).ok()
+    }
+}
+
 /// Loads a system library on first use. The graphics libraries are not linked statically:
 /// this code sits in every program that has a text field, and most never show the window.
 pub fn system_proc(library: PCWSTR, name: &CStr) -> Option<Proc> {
-    let module = unsafe { LoadLibraryExW(library, None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.ok()?;
+    let module = load_system_library(library)?;
     find(module, name)
 }
 
 struct User32 {
     set_thread_dpi: Option<unsafe extern "system" fn(isize) -> isize>,
+    dpi_for_window: Option<unsafe extern "system" fn(HWND) -> u32>,
+    dpi_for_system: Option<unsafe extern "system" fn() -> u32>,
     dpi_for_monitor: Option<unsafe extern "system" fn(HMONITOR, i32, *mut u32, *mut u32) -> i32>,
 }
 
-/// Per-monitor DPI functions, looked up once because Windows 8.1 lacks some of them.
+/// DPI functions resolved once at runtime: Windows 7 has none of them, Windows 8.1 adds
+/// `GetDpiForMonitor`, and Windows 10 1607 adds `GetDpiForWindow`/`GetDpiForSystem`.
 fn user32() -> &'static User32 {
     static TABLE: OnceLock<User32> = OnceLock::new();
     once(&TABLE, || unsafe {
@@ -50,6 +80,8 @@ fn user32() -> &'static User32 {
         // SAFETY: the signatures are those of the documentation.
         User32 {
             set_thread_dpi: get(c"SetThreadDpiAwarenessContext").map(|f| std::mem::transmute(f)),
+            dpi_for_window: get(c"GetDpiForWindow").map(|f| std::mem::transmute(f)),
+            dpi_for_system: get(c"GetDpiForSystem").map(|f| std::mem::transmute(f)),
             dpi_for_monitor: system_proc(w!("shcore.dll"), c"GetDpiForMonitor")
                 .map(|f| std::mem::transmute(f)),
         }
@@ -77,12 +109,45 @@ impl Drop for DpiScope {
     }
 }
 
+pub fn dpi_for_system() -> u32 {
+    if let Some(f) = user32().dpi_for_system {
+        let dpi = unsafe { f() };
+        if dpi > 0 {
+            return dpi;
+        }
+    }
+    unsafe {
+        let dc = GetDC(None);
+        if !dc.is_invalid() {
+            let dpi = GetDeviceCaps(Some(dc), LOGPIXELSX);
+            let _ = ReleaseDC(None, dc);
+            if dpi > 0 {
+                return dpi as u32;
+            }
+        }
+    }
+    96
+}
+
 pub fn dpi_for_monitor(monitor: HMONITOR) -> u32 {
     let (mut x, mut y) = (0, 0);
     if let Some(f) = user32().dpi_for_monitor {
-        unsafe { f(monitor, 0, &mut x, &mut y) };
+        if unsafe { f(monitor, 0, &mut x, &mut y) } == 0 && y > 0 {
+            return y;
+        }
     }
-    if y == 0 { 96 } else { y }
+    dpi_for_system()
+}
+
+pub fn dpi_for_window(hwnd: HWND) -> u32 {
+    if let Some(f) = user32().dpi_for_window {
+        let dpi = unsafe { f(hwnd) };
+        if dpi > 0 {
+            return dpi;
+        }
+    }
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    dpi_for_monitor(monitor)
 }
 
 /// Is this thread inside `DllMain`? Releasing or creating graphics devices there deadlocks,

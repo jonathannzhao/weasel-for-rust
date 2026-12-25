@@ -9,6 +9,8 @@
 
 mod plain;
 #[cfg(target_arch = "x86_64")]
+mod sse;
+#[cfg(target_arch = "x86_64")]
 mod x86;
 
 use std::hint::black_box;
@@ -28,24 +30,33 @@ pub(crate) const BLOCK: usize = 8;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Isa {
     Plain,
+    /// SSSE3 + SSE4.1 (Windows 7 / pre-Haswell CPUs, and Windows 7 RTM without OS AVX).
+    Sse41,
     /// AVX2 and FMA.
     Avx2,
-    /// The same and AVX-VNNI, which multiplies bytes about twice as fast.
+    /// AVX2 + FMA + 256-bit EVEX AVX-512 VNNI (Intel 10th/11th gen, AMD Ryzen 7000 Zen 4).
+    Avx512Vnni,
+    /// AVX2 + FMA + VEX AVX-VNNI (Intel 12th+ gen, AMD Ryzen 9000 Zen 5).
     AvxVnni,
 }
 
 impl Isa {
     /// The best that this processor has.
     pub fn detect() -> Isa {
-        [Isa::AvxVnni, Isa::Avx2].into_iter().find(|isa| isa.available()).unwrap_or(Isa::Plain)
+        [Isa::AvxVnni, Isa::Avx512Vnni, Isa::Avx2, Isa::Sse41]
+            .into_iter()
+            .find(|isa| isa.available())
+            .unwrap_or(Isa::Plain)
     }
 
-    /// The best one, or the one that the environment variable WLM_ISA asks for (plain, avx2 or avxvnni), to measure
-    /// on one processor how fast another one will be.
+    /// The best one, or the one that the environment variable WLM_ISA asks for (plain, sse41, avx2,
+    /// avx512vnni or avxvnni), to measure on one processor how fast another one will be.
     pub(crate) fn wanted() -> Isa {
         let asked = match std::env::var("WLM_ISA").as_deref() {
             Ok("plain") => Isa::Plain,
+            Ok("sse41") => Isa::Sse41,
             Ok("avx2") => Isa::Avx2,
+            Ok("avx512vnni") => Isa::Avx512Vnni,
             Ok("avxvnni") => Isa::AvxVnni,
             _ => return Isa::detect(),
         };
@@ -54,14 +65,23 @@ impl Isa {
 
     pub fn available(self) -> bool {
         #[cfg(target_arch = "x86_64")]
+        let sse41 = is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("sse4.1");
+        #[cfg(target_arch = "x86_64")]
         let avx2 = is_x86_feature_detected!("avx2") && is_x86_feature_detected!("fma");
+        #[cfg(target_arch = "x86_64")]
+        let avx512vnni = avx2
+            && is_x86_feature_detected!("avx512f")
+            && is_x86_feature_detected!("avx512vl")
+            && is_x86_feature_detected!("avx512vnni");
         #[cfg(target_arch = "x86_64")]
         let vnni = avx2 && is_x86_feature_detected!("avxvnni");
         #[cfg(not(target_arch = "x86_64"))]
-        let (avx2, vnni) = (false, false);
+        let (sse41, avx2, avx512vnni, vnni) = (false, false, false, false);
         match self {
             Isa::Plain => true,
+            Isa::Sse41 => sse41,
             Isa::Avx2 => avx2,
+            Isa::Avx512Vnni => avx512vnni,
             Isa::AvxVnni => vnni,
         }
     }
@@ -73,7 +93,9 @@ macro_rules! dispatch {
         match $isa {
             // An `Isa` other than `Plain` is only ever used after `Isa::available` has agreed.
             #[cfg(target_arch = "x86_64")]
-            Isa::Avx2 | Isa::AvxVnni => unsafe { x86::$function($($argument),*) },
+            Isa::Avx2 | Isa::Avx512Vnni | Isa::AvxVnni => unsafe { x86::$function($($argument),*) },
+            #[cfg(target_arch = "x86_64")]
+            Isa::Sse41 => unsafe { sse::$function($($argument),*) },
             _ => plain::$function($($argument),*),
         }
     };
@@ -238,9 +260,13 @@ pub(crate) fn multiply(isa: Isa, m: &Matrix, x: &Input, panels: Range<usize>, y:
     assert!(given >= x.rows * x.width);
     match isa {
         #[cfg(target_arch = "x86_64")]
-        Isa::Avx2 | Isa::AvxVnni => unsafe {
-            x86::multiply(m, x, panels, y, isa == Isa::AvxVnni, x.cold)
-        },
+        Isa::AvxVnni => unsafe { x86::multiply(m, x, panels, y, x86::Int8Path::AvxVnni, x.cold) },
+        #[cfg(target_arch = "x86_64")]
+        Isa::Avx512Vnni => unsafe { x86::multiply(m, x, panels, y, x86::Int8Path::Avx512Vnni, x.cold) },
+        #[cfg(target_arch = "x86_64")]
+        Isa::Avx2 => unsafe { x86::multiply(m, x, panels, y, x86::Int8Path::Avx2, x.cold) },
+        #[cfg(target_arch = "x86_64")]
+        Isa::Sse41 => unsafe { sse::multiply(m, x, panels, y, x.cold) },
         _ => plain::multiply(m, x, panels, y),
     }
 }
@@ -392,7 +418,9 @@ mod tests {
     }
 
     fn all_isas() -> impl Iterator<Item = Isa> {
-        [Isa::Plain, Isa::Avx2, Isa::AvxVnni].into_iter().filter(|i| i.available())
+        [Isa::Plain, Isa::Sse41, Isa::Avx2, Isa::Avx512Vnni, Isa::AvxVnni]
+            .into_iter()
+            .filter(|i| i.available())
     }
 
     /// Every number of rows and every split into panels gives the same bits in all implementations, also for the
