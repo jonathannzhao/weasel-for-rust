@@ -4,9 +4,11 @@
 [![CI](https://github.com/jonathannzhao/weasel-for-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/jonathannzhao/weasel-for-rust/actions/workflows/ci.yml)
 [![许可证 GPL-3.0](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-GPL--3.0-blue)](LICENSE)
 
-承袭 Rime 架构与全部输入方案，内核提速 **69 倍**，并内置纯本地上下文神经选词。
+用 Rust 重写的 Windows 开源中文输入法，承袭 Rime 架构与全部输入方案，内核提速 **69 倍**，并内置纯本地上下文神经选词。
 
 Windows 10 / 11 (x64) · 纯本地运算 · 零遥测 · 基于 Rime 小狼毫
+
+Weasel for Rust is an open-source Chinese input method (IME) for Windows, a Rust rewrite of Rime's Weasel and librime.
 
 **[主页](https://jonathannzhao.github.io/weasel-for-rust/)** · **[下载](https://github.com/jonathannzhao/weasel-for-rust/releases/latest)**
 
